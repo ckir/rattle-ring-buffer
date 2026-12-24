@@ -21,6 +21,12 @@ correct.
 Only one proof is written by hand: the loop invariant for `sum`, in `proofs/Invariants.antt`. Rattle's
 automatic tactic closes every other goal.
 
+Three test functions at the end of `src/main.rt` are proved by the same build. They use the buffer at
+its edges: filled to 8 and pushed once more, emptied and popped once more, and handed over with
+nothing known but its type. They are there to guard the contracts: if a contract were weakened, say
+to promise nothing about a push at a length of 7, these would no longer prove and the build would
+fail.
+
 ## What is not proved
 
 Contracts see a `Ring` as its length only, so they say nothing about the slots or about where the
@@ -44,20 +50,27 @@ against Rattle commit `3237c1496`.
 bazel build //:ring     # compiles and verifies; the first run also proves Rattle's core library
 ./bazel-bin/ring; echo $?    # prints 12
 bazel run //:ring.dev   # quick recheck while editing; prints any open goals
+bazel run //:ring.tests.dev   # the same for the test functions
 ```
 
 ## The break-it check
 
-`python3 tools/break_it.py` puts one bug at a time into `src/main.rt` and builds.
+`python3 tools/break_it.py` puts one wrong change at a time into `src/main.rt` and builds.
 
-- Eighteen bugs have to be refused, each with an open goal listed under the function it breaks and
-  named after the clause it breaks. A build that fails for another reason, such as a syntax error,
-  does not count.
-- Six more are examples of "What is not proved". The build accepts them, and the check fails if that
-  ever changes, so this README can't drift from the contracts unnoticed.
+- Twenty-two are bugs in the code. The contracts have to refuse each, with an open goal listed under
+  the function it breaks and named after the clause it breaks.
+- Six are weakened contracts. The proved tests have to refuse each.
+- Six are examples of "What is not proved". The build accepts them, and the check fails if that ever
+  changes, so this README can't drift from the contracts unnoticed.
 
-The source file is restored and the unchanged program is built again at the end, also if the check
-is interrupted.
+A build that fails for another reason, such as a syntax error, does not count as a refusal. The check
+also requires every function to be marked `#[total]`, since removing that mark breaks no proof. The
+source file is restored and the unchanged program is built again at the end, also if the check is
+interrupted.
+
+`python3 tools/test_break_it.py` tests the check's own logic in under a second, without a compiler:
+how it reads the compiler's output (against a real refusal kept in `tools/real_refusal.txt`), how it
+judges each change, and its clean-up.
 
 ## Layout
 
@@ -65,7 +78,7 @@ is interrupted.
 - `specs/Lib.antt`: the definition of `sum` that the contract refers to.
 - `proofs/Invariants.antt`: the loop invariant for `sum`.
 - `proofs/Lib.antt`: names the automatic tactic.
-- `tools/break_it.py`: the break-it check.
+- `tools/break_it.py`: the break-it check, with its own tests in `tools/test_break_it.py`.
 - `docs/superpowers/specs/`: the design.
 
 ## License

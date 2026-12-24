@@ -1,0 +1,32 @@
+ERROR: /path/to/project/BUILD.bazel:3:14: Checking the theorem of //:ring failed: (Exit 1): rattle failed: error executing RattleTheorem command (from _binary rule target //:ring) bazel-out/k8-fastbuild/bin/external/rattle+/rattle theorem --crate-name ring --output bazel-out/k8-fastbuild/bin/ring.theorem --threads 12 --logic-hashes ... (remaining 97 arguments skipped)
+
+error: `impl-Ring-push` has goals that its tactic doesn't prove
+  --> src/main.rt:40:5
+   |
+40 |     pub fn push(&mut self, value: u32) -> bool
+   |     ^
+      this-call : ThisCall
+      args : { self : MutValue Ring-Value; value : ℕ; }
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      ranges : { value : args.value < (2 ^ 32); }
+      fields_of-self : { slots : List ℕ; head : ℕ; len : ℕ; is : args.self.old ≡ Ring-make-Ring fields_of-self.slots fields_of-self.head fields_of-self.len; }
+      ranges-fields_of-self : { self-slots-length : length fields_of-self.slots ≡ 8; self-slots-items : EachItem ℕ (λ item. item < (2 ^ 32)) fields_of-self.slots; self-head : fields_of-self.head < (address_space target); self-len : fields_of-self.len < (address_space target); }
+      invariant_of-self : Ring-invariant-Ring-as-written fields_of-self.slots fields_of-self.head fields_of-self.len
+      if-len-eq8 : { is : fields_of-self.len ≡ 8; }
+      end-self : args.self.new ≡ args.self.old
+    goal returns-then-len-eq8-clause-full, line 45 : ⟦self.old ≡ 8 → (result ≡ false) × (self.new ≡ self.old)⟧ where self = args.self, result = true
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.ring.crate.needs use impl-Ring-push-returns-then-len-eq8-clause-full-goal
+      pub impl-Ring-push-returns-then-len-eq8-clause-full {𝓁} : impl-Ring-push-returns-then-len-eq8-clause-full-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      impl-Ring-push-returns-then-len-eq8-clause-full known = grind_qf
+
+found 1 error
+Target //:ring failed to build
+Use --verbose_failures to see the command lines of failed build steps.
+ERROR: Build did NOT complete successfully

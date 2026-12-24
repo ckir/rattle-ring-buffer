@@ -91,3 +91,54 @@ fn main() -> u8
     let total = sum(&[1, 2, 3, 4, 0, 0, 0, 0]);
     (held as u64 + total) as u8
 }
+
+/// Guards the contracts of `push`: they have to speak for every length from 0 to 8.
+#[test]
+#[total]
+fn fills_then_refuses() {
+    let mut ring = Ring::new();
+    let first = ring.push(1);
+    let second = ring.push(2);
+    let third = ring.push(3);
+    let fourth = ring.push(4);
+    let fifth = ring.push(5);
+    let sixth = ring.push(6);
+    let seventh = ring.push(7);
+    let eighth = ring.push(8);
+    let full = ring.len();
+    let ninth = ring.push(9);
+    let still_full = ring.len();
+    prove! { (first ≡ true) × (second ≡ true) × (third ≡ true) × (fourth ≡ true) };
+    prove! { (fifth ≡ true) × (sixth ≡ true) × (seventh ≡ true) × (eighth ≡ true) };
+    prove! { (full ≡ 8) × (ninth ≡ false) × (still_full ≡ 8) };
+}
+
+/// Guards the contracts of `pop`: they have to speak for the last value and for an empty buffer.
+#[test]
+#[total]
+fn empties_then_gives_nothing() {
+    let mut ring = Ring::new();
+    ring.push(1);
+    let last = ring.pop();
+    let emptied = ring.len();
+    let nothing = ring.pop();
+    let still_empty = ring.len();
+    prove! { (last ≢ None) × (emptied ≡ 0) × (nothing ≡ None) × (still_empty ≡ 0) };
+}
+
+/// Guards the bound that `len` promises: nothing else is known about a `Ring` that is passed in.
+#[cfg(test)]
+#[total]
+fn length_of(ring: &Ring) -> usize
+    ensures { result ≤ 8 }
+{
+    ring.len()
+}
+
+#[test]
+#[total]
+fn any_length_is_at_most_eight() {
+    let ring = Ring::new();
+    let held = length_of(&ring);
+    prove! { held ≤ 8 };
+}
