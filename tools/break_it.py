@@ -7,7 +7,7 @@ There are five kinds of change:
   with an open proof goal listed under the function named below, whose name
   is, or ends with, the name given.
 - A weakened contract. The helpers at the end of src/main.rt, which restate
-  each contract, have to catch it, in the same way. The two that `main`
+  each contract, have to catch it, in the same way. Those that `main`
   relies on are caught there first, since the tests are proved after it.
 - A wrong spec, in specs/Lib.antt. The worked examples in proofs/Examples.antt
   have to catch it: the build has to report an error placed in that file. If
@@ -148,6 +148,10 @@ BUGS = [
      "(result ≡ false) × (length self.new ≡ length self.old) }", ("pushes", "clause-full")),
     ("contract: a full push may return anything", "length self.old ≡ 8 → (result ≡ false) × ", "length self.old ≡ 8 → ",
      ("pushes", "clause-full")),
+    ("contract: a full push promises nothing", "ensures full { length self.old ≡ 8 →",
+     "ensures full { length self.old ≡ 9 →", ("pushes", "clause-full")),
+    ("contract: an empty pop promises nothing", "ensures empty { length self.old ≡ 0 →",
+     "ensures empty { length self.old ≡ 9 →", ("pops", "clause-empty")),
     ("contract: pop promises nothing for the last value", "ensures some { length self.old > 0 →",
      "ensures some { length self.old > 1 →", ("pops", "clause-some")),
     ("contract: pop promises nothing for a full buffer", "ensures some { length self.old > 0 →",
@@ -273,7 +277,10 @@ def stop(signum, frame):
 
 
 def write_whole(path, text):
-    """Writes a file with the signals held off, so that nothing stops the write half way."""
+    """Writes a file with the signals ignored, so that nothing stops the write half way.
+
+    A signal that arrives during the write is dropped, not kept for later.
+    """
     handlers = {signum: signal.signal(signum, signal.SIG_IGN) for signum in SIGNALS}
     try:
         path.write_text(text)
@@ -282,10 +289,24 @@ def write_whole(path, text):
             signal.signal(signum, handler)
 
 
+def restore(root, good):
+    """Puts every file back, starting again if a signal gets in. Returns whether one did."""
+    interrupted = False
+    while True:
+        try:
+            for file, text in good.items():
+                write_whole(root / file, text)
+            return interrupted
+        except KeyboardInterrupt:
+            interrupted = True
+
+
 def run(root, bugs, build, print_to=sys.stdout):
     """Tries each bug on its file under `root`. Returns (how many were not as expected, whether the final build passed).
 
-    Each changed file is put back before the next bug is tried, also when the build is interrupted.
+    Each changed file is put back before the next bug is tried. Every file is put back again at the
+    end, since a second signal can stop the first restore; a signal during that one is raised again
+    after the last build.
     """
     bugs = [parts(bug) for bug in bugs]
     good = {file: (root / file).read_text() for file in sorted({bug[4] for bug in bugs})}
@@ -307,6 +328,7 @@ def run(root, bugs, build, print_to=sys.stdout):
                 for line in [] if as_expected else details(output):
                     print(f"    {line}", file=print_to, flush=True)
     finally:
+        interrupted = restore(root, good)
         # Every file is whole again here. The rebuild can be interrupted again.
         try:
             code, _ = build()
@@ -316,6 +338,8 @@ def run(root, bugs, build, print_to=sys.stdout):
             restored = " and ".join(good) + (" is" if len(good) == 1 else " are")
             print(f"break_it: {restored} restored, but the unchanged program was not built again"
                   " (the build was interrupted or failed); run `bazel build //:ring`", file=sys.stderr, flush=True)
+        if interrupted:
+            raise KeyboardInterrupt
     return wrong, code == 0
 
 

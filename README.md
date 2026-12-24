@@ -37,7 +37,7 @@ a larger buffer is expected to need lemmas proved by induction.
 
 Three more things are checked by the same build and are not part of the program:
 
-- At the end of `src/main.rt`, a helper for each function restates its contract in full and only calls
+- At the end of `src/main.rt`, a helper for each function but `main` restates its contract in full and only calls
   it. If a contract is weakened for any input, the helper's own contract no longer follows and the
   build fails. Three test functions use the buffer at its edges and check the order: filled to 8 and
   pushed once more, emptied and popped once more, and three values in and out.
@@ -73,13 +73,13 @@ bazel run //:ring.tests.dev   # the same for the test functions
 
 ## The break-it check
 
-`python3 tools/break_it.py` puts one wrong change at a time into the program and builds. There are 62.
+`python3 tools/break_it.py` puts one wrong change at a time into the program and builds. There are 64.
 
 - Forty are bugs in the code of `src/main.rt`, such as a `pop` that reads the wrong slot or a `push`
   that stores at the front. The contracts have to refuse each, with an open goal listed under the
   function it breaks and named after the clause it breaks. Eleven of them make a function panic or
   never return.
-- Fifteen are weakened contracts of the buffer and of `sum`, such as a `push` that promises only the
+- Seventeen are weakened contracts of the buffer and of `sum`, such as a `push` that promises only the
   new length. The helpers that restate the contracts have to refuse each, or `main` where it relies
   on the contract itself.
 - One weakens the contract of `main`. Only `proofs/Guarantee.antt` can refuse it, and has to.
@@ -88,8 +88,9 @@ bazel run //:ring.tests.dev   # the same for the test functions
 - One is the change from "What is not proved" that no caller can see. The build accepts it, and the
   check fails if that ever changes, so this README can't drift from the contracts unnoticed.
 
-The last three kinds also guard the files they rely on: with the examples or the claim taken out, the
-build still passes, but these changes are then no longer refused, and the check fails.
+The `main` contract and the wrong definitions also guard the files they rely on: with the claim or
+the examples taken out, the build still passes, but these changes are then no longer refused, and the
+check fails.
 
 A build that fails for another reason, such as a syntax error, does not count as a refusal. When a
 change does not go as expected, the check prints what the build said.

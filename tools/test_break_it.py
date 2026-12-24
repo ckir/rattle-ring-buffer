@@ -226,6 +226,27 @@ class Totality(unittest.TestCase):
         self.assertEqual(guarded("loop-smaller"), functions - {"sum"})
 
 
+class WriteWhole(unittest.TestCase):
+    def test_a_signal_during_the_write_does_not_stop_it(self):
+        class Slow:
+            text = None
+
+            def write_text(self, text):
+                for signum in break_it.SIGNALS:
+                    os.kill(os.getpid(), signum)
+                self.text = text
+
+        before = {signum: signal.signal(signum, break_it.stop) for signum in break_it.SIGNALS}
+        try:
+            slow = Slow()
+            break_it.write_whole(slow, "whole")
+            self.assertEqual(slow.text, "whole")
+            self.assertEqual([signal.getsignal(signum) for signum in break_it.SIGNALS], [break_it.stop] * 3)
+        finally:
+            for signum, handler in before.items():
+                signal.signal(signum, handler)
+
+
 class Run(unittest.TestCase):
     """run() with a build that is faked, on a small project of two files."""
 
@@ -294,6 +315,45 @@ class Run(unittest.TestCase):
         self.assertEqual(self.seen[-1], self.GOOD)
         self.assertEqual((wrong, rebuilt), (0, False))
         self.assertIn("specs/Lib.antt and src/main.rt are restored", errors.getvalue())
+
+    def test_a_second_interrupt_before_the_restore_still_restores(self):
+        # A second signal can arrive after the build was interrupted and before the file is put back.
+        for file, bugs in (("src/main.rt", self.BUGS), ("specs/Lib.antt", self.WITH_SPEC)):
+            with self.subTest(file=file):
+                self.seen.clear()
+                real, calls = break_it.write_whole, []
+
+                def interrupted_once(path, text):
+                    calls.append(path)
+                    if len(calls) == 1:
+                        raise KeyboardInterrupt
+                    real(path, text)
+
+                def build(text):
+                    if len(self.seen) == 1:
+                        raise KeyboardInterrupt
+                    return 0, ""
+
+                with mock.patch.object(break_it, "write_whole", interrupted_once):
+                    with self.assertRaises(KeyboardInterrupt):
+                        break_it.run(self.root, bugs, self.build(build), print_to=None)
+                self.assertEqual(self.source.read_text(), self.GOOD)
+                self.assertEqual(self.spec.read_text(), self.SPEC)
+                self.assertEqual(self.seen[-1], self.GOOD)
+
+    def test_an_interrupt_during_the_restore_of_a_finished_run_is_not_lost(self):
+        real, calls = break_it.write_whole, []
+
+        def interrupted_late(path, text):
+            calls.append(path)
+            real(path, text)
+            if len(calls) == 3:   # the first restore after both entries were tried
+                raise KeyboardInterrupt
+
+        with mock.patch.object(break_it, "write_whole", interrupted_late):
+            with self.assertRaises(KeyboardInterrupt):
+                break_it.run(self.root, self.BUGS, self.build(self.honest), print_to=None)
+        self.assertEqual(self.source.read_text(), self.GOOD)
 
     def test_an_interrupt_restores_every_file_and_builds_again(self):
         for stop_at in ((self.GOOD, "sum [] = 1\n"), "let a = 1;\nlet b = 8;\n"):
