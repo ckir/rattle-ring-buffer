@@ -1,6 +1,6 @@
 # First Rattle project: a verified ring buffer
 
-Date: 2026-12-24. Status: draft, reviewed, waiting for the owner's approval.
+Date: 2026-12-24. Status: approved by the owner on 2026-12-24 and built.
 
 ## Intent
 
