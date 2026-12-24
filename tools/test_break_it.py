@@ -387,17 +387,13 @@ class Run(unittest.TestCase):
         def interrupted_once(root, good):
             calls.append(1)
             if len(calls) == 1:
+                self.spec.write_text("left changed\n")   # as if an earlier restore had been skipped
                 raise KeyboardInterrupt
             return real(root, good)
 
-        def build(text):
-            if len(self.seen) == 1:
-                self.spec.write_text("left changed\n")   # as if an earlier restore had been skipped
-            return self.honest(text)
-
         errors = io.StringIO()
         with mock.patch.object(break_it, "restore", interrupted_once), contextlib.redirect_stderr(errors):
-            wrong, rebuilt = break_it.run(self.root, self.WITH_SPEC, self.build(build), print_to=None)
+            wrong, rebuilt = break_it.run(self.root, self.WITH_SPEC, self.build(self.honest), print_to=None)
         self.assertFalse(rebuilt)
         self.assertIn("was not built again", errors.getvalue())
         self.assertEqual(self.spec.read_text(), self.SPEC)
