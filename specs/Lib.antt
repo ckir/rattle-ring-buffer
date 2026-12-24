@@ -1,6 +1,13 @@
-from RattleGenerated.Prelude use List, [], ℕ, ◌+◌, ◌∷◌
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use List, [], ℕ, ◌%◌, ◌+◌, ◌∷◌
+from native.List use get_or
 
 -- The total of a list of numbers.
 abbrev pub sum : List ℕ → ℕ
 sum [] = 0
 sum (x ∷ rest) = x + sum rest
+
+-- The values in a ring, front first: the slot at `head`, then the walk from the next slot.
+abbrev pub walk : List ℕ → (head len : ℕ) → List ℕ
+walk _ _ zero = []
+walk slots head (suc n) = get_or slots head 0 ∷ walk slots ((head + 1) % 8) n

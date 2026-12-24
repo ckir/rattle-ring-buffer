@@ -1,9 +1,11 @@
 #![targets("x86_64-linux")]
 #![total]
 
-//! A ring buffer of eight `u32` values. Contracts see a `Ring` as its length.
+//! A ring buffer of eight `u32` values. Contracts see a `Ring` as the list of its values, front first.
 
 use core::marker::Model;
+
+ghost { from native.List use get_elem? };
 
 #[derive(Drop)]
 pub struct Ring {
@@ -14,30 +16,30 @@ pub struct Ring {
 }
 
 impl Model for Ring {
-    ghost Value = { ℕ };
-    ghost Ring = { λ slots head len. len };
+    ghost Value = { List ℕ };
+    ghost Ring = { λ slots head len. specs.walk slots head len };
 }
 
 impl Ring {
     /// An empty buffer.
     pub fn new() -> Ring
-        ensures { result ≡ 0 }
+        ensures { result ≡ [] }
     {
         Ring { slots: [0; 8], head: 0, len: 0 }
     }
 
     /// How many values it holds.
     pub fn len(&self) -> usize
-        ensures { result ≡ self.now }
+        ensures { result ≡ length self.now }
         ensures bounded { result ≤ 8 }
     {
         self.len
     }
 
-    /// Adds a value at the back. A full buffer refuses it and keeps its length.
+    /// Adds a value at the back. A full buffer refuses it and stays as it was.
     pub fn push(&mut self, value: u32) -> bool
-        ensures room { self.old < 8 → (result ≡ true) × (self.new ≡ self.old + 1) }
-        ensures full { self.old ≡ 8 → (result ≡ false) × (self.new ≡ self.old) }
+        ensures room { length self.old < 8 → (result ≡ true) × (length self.new ≡ length self.old + 1) }
+        ensures full { length self.old ≡ 8 → (result ≡ false) × (self.new ≡ self.old) }
     {
         if self.len == 8 {
             return false;
@@ -49,8 +51,8 @@ impl Ring {
 
     /// Removes the value at the front, if there is one.
     pub fn pop(&mut self) -> Option<u32>
-        ensures empty { self.old ≡ 0 → (result ≡ None) × (self.new ≡ self.old) }
-        ensures some { self.old > 0 → (result ≢ None) × (self.new + 1 ≡ self.old) }
+        ensures empty { length self.old ≡ 0 → (result ≡ None) × (self.new ≡ self.old) }
+        ensures some { length self.old > 0 → (result ≡ get_elem? self.old 0) × (self.new ≡ drop 1 self.old) }
     {
         if self.len == 0 {
             return None;
@@ -124,14 +126,14 @@ fn empties_then_gives_nothing() {
 
 #[cfg(test)]
 fn fresh() -> Ring
-    ensures { result ≡ 0 }
+    ensures { result ≡ [] }
 {
     Ring::new()
 }
 
 #[cfg(test)]
 fn length_of(ring: &Ring) -> usize
-    ensures same { result ≡ ring.now }
+    ensures same { result ≡ length ring.now }
     ensures bounded { result ≤ 8 }
 {
     ring.len()
@@ -139,16 +141,16 @@ fn length_of(ring: &Ring) -> usize
 
 #[cfg(test)]
 fn pushes(ring: &mut Ring, value: u32) -> bool
-    ensures room { ring.old < 8 → (result ≡ true) × (ring.new ≡ ring.old + 1) }
-    ensures full { ring.old ≡ 8 → (result ≡ false) × (ring.new ≡ ring.old) }
+    ensures room { length ring.old < 8 → (result ≡ true) × (length ring.new ≡ length ring.old + 1) }
+    ensures full { length ring.old ≡ 8 → (result ≡ false) × (ring.new ≡ ring.old) }
 {
     ring.push(value)
 }
 
 #[cfg(test)]
 fn pops(ring: &mut Ring) -> Option<u32>
-    ensures empty { ring.old ≡ 0 → (result ≡ None) × (ring.new ≡ ring.old) }
-    ensures some { ring.old > 0 → (result ≢ None) × (ring.new + 1 ≡ ring.old) }
+    ensures empty { length ring.old ≡ 0 → (result ≡ None) × (ring.new ≡ ring.old) }
+    ensures some { length ring.old > 0 → (result ≡ get_elem? ring.old 0) × (ring.new ≡ drop 1 ring.old) }
 {
     ring.pop()
 }
