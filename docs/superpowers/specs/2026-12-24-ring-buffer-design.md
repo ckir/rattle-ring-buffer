@@ -1,6 +1,6 @@
 # First Rattle project: a verified ring buffer
 
-Date: 2026-12-24. Status: draft, waiting for the owner's approval.
+Date: 2026-12-24. Status: draft, reviewed, waiting for the owner's approval.
 
 ## Intent
 
@@ -15,6 +15,8 @@ Rust does not. The owner chose a ring buffer with one handwritten loop proof.
 - Every function is `#[total]`: no panic, no overflow, no out-of-bounds index, and it terminates.
 - One function with a loop whose invariant and proof the owner writes by hand.
 - A break-it check: change the code so a contract is false and see the build refuse it.
+- The built program is run and its exit code checked. A verdict alone does not show that a program
+  makes progress (`rattle/docs/THREAT_MODEL.md:15`).
 
 ## Non-goals
 
@@ -26,7 +28,8 @@ Rust does not. The owner chose a ring buffer with one handwritten loop proof.
 
 ## Anti-goals
 
-- Getting a pass by weakening a contract, adding a `requires`, `proved = False`, `unproved` or axioms.
+- Getting a pass by weakening a contract, adding a `requires` that this design does not name,
+  `proved = False`, `unproved` or axioms.
 - Copying the filter and search functions that the Rattle skill already works out.
 
 ## Constraints
@@ -37,7 +40,10 @@ Rust does not. The owner chose a ring buffer with one handwritten loop proof.
 - The project is its own Bazel module in this folder, pointing at `rattle-src/rattle` with
   `local_path_override`, as `rattle/tests/outside` does. Bazel 9.3.1.
 - 8 cores and about 11 GiB of memory available. The first build proves `core`, which takes more than
-  six minutes here; later builds reuse it.
+  seven minutes here and happens once per Bazel workspace, so this project pays it again on its own
+  first build even though the smoke test already did. Later builds took about 10 seconds.
+- The link at `rattle-src/rattle/build/rattle` points at `~/.local/bin/rattle`. Cleaning the Rattle
+  checkout with `git clean -fdx` removes it, and it then has to be made again.
 
 ## Approaches considered
 
@@ -67,6 +73,8 @@ safety.
 - **Model**: contracts cannot name a private field, so `Ring` gets a model, and in this first pass the
   model is its length: `ghost Value = { ℕ }` and `λ slots head len. len`, in the way
   `rattle/docs/GUIDE.md:114-135` does for `Even`. A contract then reads `self.new ≡ self.old + 1`.
+  The guide imports `std::marker::Model`; this crate has no `std`, so it imports
+  `core::marker::Model`, as `rattle/tests/programs/separate/a/src/lib.rt:6` does.
 - **Operations**:
   - `new()` returns an empty buffer: `len` is 0.
   - `push(&mut self, value) -> bool` adds at the back and returns `true`; when the buffer is full it
@@ -74,10 +82,18 @@ safety.
     its contract is simpler to state.
   - `pop(&mut self) -> Option<u32>` removes from the front; `None` when empty.
   - `len(&self) -> usize`.
-- **Contracts in the first pass** speak about `len` and the returned flag or option: for example, a
-  successful `push` makes the new length the old one plus 1, and a `pop` on an empty buffer returns
-  `None` and changes nothing. These are expected to be closed by the automatic tactic; that is
-  unmeasured, so some may need a short proof.
+- **Contracts in the first pass** cover every case of the result and of the new length, in both
+  directions, so that a `push` that always refuses or a `pop` that always returns `None` does not
+  verify:
+  - `new`: `result ≡ 0`.
+  - `len`: `result ≡ self.now`.
+  - `push`: if `self.old < 8` then `result ≡ true` and `self.new ≡ self.old + 1`; if `self.old ≡ 8`
+    then `result ≡ false` and `self.new ≡ self.old`.
+  - `pop`: if `self.old ≡ 0` then `result ≡ None` and `self.new ≡ self.old`; if `self.old > 0` then
+    `result ≢ None` and `self.new + 1 ≡ self.old`.
+
+  These are expected to be closed by the automatic tactic; that is unmeasured, so some may need a short
+  proof.
 - **Known limit of the first pass**: with length as the model, no contract says *which* value `pop`
   returns or where `push` stores it. A buffer that returned the wrong slot would still verify. The
   stretch goal below closes this; the first pass says so instead of hiding it.
@@ -86,27 +102,42 @@ safety.
   `proofs/Invariants.antt` and any lemma it needs. The argument is a fixed array of 8 because a sum over
   a slice of any length can overflow a `u64`, and that could only be proved with a `requires`. With 8
   items the total is below `8 * 2 ^ 32`, and the invariant has to carry that bound, which is the
-  interesting part. If the compiler does not accept a `for` over `&[u32; 8]`, the fallback is a slice
-  with `requires { length items.now ≤ 8 }`, written up front as part of the design.
+  interesting part. The library has the iterator for `&[T; N]`
+  (`rattle/library/core/src/array/iter.rt:12`); whether its proof goes through here is unmeasured. If it
+  does not, the one `requires` this design allows is the fallback: a slice argument with
+  `requires { length items.now ≤ 8 }`.
+- **What "handwritten" means for `sum`**: the loop invariant in `proofs/Invariants.antt` is always
+  written by hand. If the automatic tactic then closes every remaining goal, that is a fine outcome and
+  is reported as such; no extra proof is invented to look like more work.
 - **`sum` is a function on its own**: it does not sum the buffer's contents, because the slots outside
   the live window hold stale values and the first-pass model does not describe contents. `main` calls
   it on a local array.
-- **`main`** is `fn main() -> u8` with an `ensures` on the result, as in
-  `rattle/tests/programs/allowing/frugal/src/main.rt:13`. It builds a buffer, pushes and pops a few
-  values, calls `sum`, and is `#[total]`, so the whole program has something to prove.
-- **Layout**: one Bazel package with `src/main.rt`, `specs/Lib.antt`, `proofs/Lib.antt` and
-  `proofs/Invariants.antt`.
+- **`main`** is `#[total] fn main() -> u8` with an `ensures` on the result, as in
+  `rattle/tests/programs/separate/c/src/main.rt:42`. It has to use both parts: it pushes onto a `Ring`
+  until a push is refused, counts the accepted pushes, pops once, calls `sum` on a local array, and
+  returns a value that depends on those results. Its contract names that value, for example
+  `result ≡ 8` for eight accepted pushes. It cannot depend on the value `pop` returns, which the first
+  pass does not specify.
+- **Layout**: one Bazel module with one package at the repository root: `MODULE.bazel` (with
+  `local_path_override` to the Rattle checkout), `.bazelversion` (`9.3.1`), `BUILD.bazel` (one
+  `rattle_binary`, no `deps`), `src/main.rt`, `specs/Lib.antt`, `proofs/Lib.antt` and
+  `proofs/Invariants.antt`. The smoke test built with exactly these root files and no `.bazelrc`.
+- **Working loop**: `bazel run //:NAME.dev`, with `-- --only PREFIX` for one function, rechecks only what
+  changed and prints the open goals (`rattle/docs/GUIDE.md:32`). `bazel build` is the final check.
 
 ### Order of work
 
-1. Smoke test: a 10-line `core`-only binary builds with a verdict (in progress in the scratchpad). If
-   it fails, work stops and the failure goes back to the owner before any project code is written.
+1. Smoke test: done on 2026-12-24. A 10-line `core`-only binary with one contract built with a
+   verdict and ran with exit code 0, and a deliberately false contract was refused by the build.
 2. The buffer with its invariant and first-pass contracts.
 3. The `sum` function and its handwritten proof.
 4. The break-it check. Each of these bugs is put in alone, the build has to refuse it, and it is then
    reverted: `push` without the full check; `pop` that does not lower `len`; `head` advanced without
-   wrapping at 8; `sum` starting from 1. A bug that the build accepts is a finding about the contracts,
-   and is reported, not hidden.
+   wrapping at 8; `push` that always returns `false`; `sum` starting from 1. A bug that the build
+   accepts is a finding about the contracts, and is reported, not hidden. If a contract is changed
+   because of one, all the bugs are tried again.
+5. After the last revert: `git status` is clean, `bazel build` exits 0, and the program is run and
+   returns the value its contract names.
 
 ### Stretch goal, not part of this design
 
@@ -117,5 +148,10 @@ project.
 ## Left to the builder
 
 - The exact wording of each contract and the names of goals, which the compiler prints.
-- Whether `sum` takes the buffer's slots or any slice (any slice is assumed above).
-- Whether this folder becomes a git repository. It is not one today, so this file is not committed.
+- The value `main` returns and the exact steps it takes, within the rule above.
+
+## Stand-downs
+
+None. Review round 1 (own panel plus agy) raised no finding that was discarded below the floor. One
+finding was rejected by measurement: that a module outside Rattle's tree might fail to fetch its
+toolchain; the smoke test built from such a module.
