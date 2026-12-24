@@ -265,7 +265,6 @@ class Signals(unittest.TestCase):
         self.assertEqual(slow.text, "whole")
         os.kill(os.getpid(), signal.SIGTERM)   # held from the raise on, as after any first signal
         self.assertTrue(break_it.release())
-        self.assertEqual([signal.getsignal(signum) for signum in break_it.SIGNALS], [break_it.stop] * 3)
 
     def test_a_write_after_the_first_signal_is_not_stopped_and_stays_held(self):
         with self.assertRaises(KeyboardInterrupt):

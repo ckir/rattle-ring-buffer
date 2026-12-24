@@ -149,7 +149,7 @@ BUGS = [
     ("contract: a full push may return anything", "length self.old ≡ 8 → (result ≡ false) × ", "length self.old ≡ 8 → ",
      ("pushes", "clause-full")),
     ("contract: push forgets that the buffer held at most 8", "        ensures fits { length self.old ≤ 8 }\n", "",
-     ("pushes", "clause-fits")),
+     ("push_is_one_of_two_cases", "returns")),
     ("contract: push allows a buffer that held 9", "        ensures fits { length self.old ≤ 8 }\n",
      "        ensures fits { length self.old ≤ 9 }\n", ("pushes", "clause-fits")),
     ("contract: a full push promises nothing", "ensures full { length self.old ≡ 8 →",
@@ -293,7 +293,8 @@ def stop(signum, frame):
 def release():
     """Lets signals raise again. Returns whether one was noted meanwhile."""
     global _held, _pending
-    noted, _held, _pending = _pending, False, False
+    _held = False  # first, so that no signal is noted after `_pending` is read
+    noted, _pending = _pending, False
     return noted
 
 
