@@ -39,6 +39,7 @@ TWO_FUNCTIONS = "\n".join([
 
 REAL_REFUSAL = (pathlib.Path(__file__).resolve().parent / "real_refusal.txt").read_text()
 PROOF_FILE_REFUSAL = (pathlib.Path(__file__).resolve().parent / "proof_file_refusal.txt").read_text()
+LEMMA_REFUSAL = (pathlib.Path(__file__).resolve().parent / "lemma_refusal.txt").read_text()
 
 
 class RealOutput(unittest.TestCase):
@@ -79,6 +80,13 @@ class ProofFile(unittest.TestCase):
 
     def test_a_build_that_passes_is_accepted(self):
         self.assertEqual(break_it.verdict(0, PROOF_FILE_REFUSAL, self.GUARANTEE), ("ACCEPTED", False))
+
+    def test_a_failure_at_the_changed_lines_counts(self):
+        """tools/lemma_refusal.txt is what a build printed with the recursive call taken out of `walk_length`, on line 13."""
+        self.assertTrue(break_it.proof_file_fails(LEMMA_REFUSAL, "proofs/Walk.antt"))
+        for lines, counts in (((13, 13), True), ((12, 14), True), ((14, 30), False), ((1, 12), False)):
+            self.assertEqual(break_it.proof_file_fails(LEMMA_REFUSAL, "proofs/Walk.antt", lines), counts, lines)
+        self.assertFalse(break_it.proof_file_fails(LEMMA_REFUSAL, "proofs/Lib.antt", (13, 13)))
 
 
 class Details(unittest.TestCase):
@@ -153,6 +161,15 @@ class Verdict(unittest.TestCase):
         self.assertEqual(break_it.verdict(0, "", ("main", "returns")), ("ACCEPTED", False))
         self.assertEqual(break_it.verdict(0, TWO_FUNCTIONS, ("main", "returns")), ("ACCEPTED", False))
 
+    def test_a_proof_file_failure_elsewhere_in_the_file_is_the_wrong_reason(self):
+        at_change = (break_it.FILE, "proofs/Walk.antt", break_it.AT_CHANGE)
+        self.assertEqual(break_it.verdict(1, LEMMA_REFUSAL, at_change, (13, 13)), ("REFUSED", True))
+        self.assertEqual(break_it.verdict(1, LEMMA_REFUSAL, at_change, (20, 24)), ("WRONG REASON", False))
+        self.assertEqual(break_it.verdict(1, LEMMA_REFUSAL, at_change), ("WRONG REASON", False))  # no lines: not judged
+        self.assertEqual(break_it.verdict(0, "", at_change, (13, 13)), ("ACCEPTED", False))
+        # Without AT_CHANGE the place inside the file is not read, as before.
+        self.assertEqual(break_it.verdict(1, LEMMA_REFUSAL, (break_it.FILE, "proofs/Walk.antt"), (20, 24)), ("REFUSED", True))
+
     def test_a_known_limit_has_to_be_accepted(self):
         self.assertEqual(break_it.verdict(0, "", break_it.ACCEPT), ("ACCEPTED", True))
         self.assertEqual(break_it.verdict(1, TWO_FUNCTIONS, break_it.ACCEPT), ("REFUSED", False))
@@ -178,6 +195,25 @@ class Table(unittest.TestCase):
 
     def test_the_source_is_total_throughout(self):
         self.assertEqual(break_it.totality_problems(break_it.SOURCE.read_text()), [])
+
+    def test_each_lemma_has_an_entry_for_its_rule_set_and_each_induction_for_its_call(self):
+        bugs = [break_it.parts(bug) for bug in break_it.BUGS]
+        calls = [bug for bug in bugs if bug[4] == "proofs/Walk.antt"]
+        self.assertEqual(len(calls), 2)
+        for name, old, new, expected, _ in calls:
+            self.assertEqual(expected, (break_it.FILE, "proofs/Walk.antt", break_it.AT_CHANGE), name)
+        self.assertEqual(sorted(lemma for lemma in ("walk_length", "walk_push") for _, old, new, _, _ in calls
+                                if lemma + " slots" in old.split("grind", 1)[1] and lemma + " slots" not in new.split("grind", 1)[1]),
+                         ["walk_length", "walk_push"])
+        sets = [bug for bug in bugs if bug[4] == "proofs/Lib.antt"]
+        removed = sorted((old.split(" = ")[0].split()[-1], (set(old.split("(")[1].split(")")[0].split(", "))
+                                                            - set(new.split("(")[1].split(")")[0].split(", "))).pop())
+                         for _, old, new, _, _ in sets)
+        self.assertEqual(removed, [("default_tactic", "walk_length"), ("impl-Ring-pop-default_tactic", "walk_first"),
+                                   ("impl-Ring-push-default_tactic", "walk_length"),
+                                   ("impl-Ring-push-default_tactic", "walk_push")])
+        self.assertEqual(sorted(expected[0] for _, _, _, expected, _ in sets),
+                         ["impl-Ring-len", "impl-Ring-pop", "impl-Ring-push", "impl-Ring-push"])
 
 
 class Totality(unittest.TestCase):
@@ -334,6 +370,23 @@ class Run(unittest.TestCase):
         self.assertEqual(self.seen, [(self.GOOD, "sum [] = 1\n"), "let a = 9;\nlet b = 2;\n",
                                      "let a = 1;\nlet b = 8;\n", self.GOOD])
         self.assertEqual(self.spec.read_text(), self.SPEC)
+
+    def test_an_entry_on_a_proof_file_is_judged_at_the_lines_it_changed(self):
+        (self.root / "proofs").mkdir()
+        proof = self.root / "proofs" / "Walk.antt"
+        proof.write_text("one\ntwo\nthree = grind (three)\nfour = grind (four)\n")
+        entry = [("call", "three = grind (three)", "three = grind", ("file", "proofs/Walk.antt", break_it.AT_CHANGE),
+                  "proofs/Walk.antt")]
+        for line, wrong in ((3, 0), (4, 1), (2, 1)):
+            refusal = f"error: found no proof\n  --> proofs/Walk.antt:{line}:9"
+            answers = lambda text, refusal=refusal: (1, refusal) if "three = grind\n" in proof.read_text() else (0, "")
+            self.assertEqual(break_it.run(self.root, entry, self.build(answers), print_to=None), (wrong, True), line)
+        # An entry of two lines is judged over both, and over the lines its replacement has.
+        entry = [("two", "two\nthree = grind (three)", "x", ("file", "proofs/Walk.antt", break_it.AT_CHANGE), "proofs/Walk.antt")]
+        for line, wrong in ((2, 0), (3, 0), (4, 1), (1, 1)):
+            refusal = f"error: found no proof\n  --> proofs/Walk.antt:{line}:9"
+            answers = lambda text, refusal=refusal: (1, refusal) if "three" not in proof.read_text() else (0, "")
+            self.assertEqual(break_it.run(self.root, entry, self.build(answers), print_to=None), (wrong, True), line)
 
     def test_a_bug_that_is_accepted_is_counted(self):
         wrong, rebuilt = break_it.run(self.root, self.BUGS, self.build(lambda text: (0, "")), print_to=None)
@@ -606,17 +659,17 @@ class WholeScript(unittest.TestCase):
                 self.assertIn("break_it: interrupted", errors)
                 self.assertNotIn("was not built again", errors)
 
-    def test_a_signal_during_an_entry_on_the_spec_restores_it(self):
-        self.assertIn("specs/Lib.antt", self.files)
-        (self.root / "hang_on").write_text("specs/Lib.antt")
+    def changed_file_is_restored_on_a_signal(self, file):
+        self.assertIn(file, self.files)
+        (self.root / "hang_on").write_text(file)
         process = self.start("bin")
         deadline = time.monotonic() + 60
         while not (self.root / "hanging").exists():
-            self.assertLess(time.monotonic(), deadline, "no entry ever changed the spec")
+            self.assertLess(time.monotonic(), deadline, f"no entry ever changed {file}")
             time.sleep(0.01)
-        self.assertEqual(self.changed(), ["specs/Lib.antt"])
+        self.assertEqual(self.changed(), [file])
         while self.builds()[-1:] != ["changed"]:   # the stand-in writes its log line after that file
-            self.assertLess(time.monotonic(), deadline, "the build of the changed spec was never logged")
+            self.assertLess(time.monotonic(), deadline, "the build of the changed file was never logged")
             time.sleep(0.01)
         (self.root / "hang_on").unlink()
         process.send_signal(signal.SIGTERM)
@@ -625,6 +678,12 @@ class WholeScript(unittest.TestCase):
         self.assertEqual(self.changed(), [])
         self.assertEqual(self.builds()[-2:], ["changed", "good"])
         self.assertNotIn("was not built again", errors)
+
+    def test_a_signal_during_an_entry_on_the_spec_restores_it(self):
+        self.changed_file_is_restored_on_a_signal("specs/Lib.antt")
+
+    def test_a_signal_during_an_entry_on_a_proof_restores_it(self):
+        self.changed_file_is_restored_on_a_signal("proofs/Walk.antt")
 
     def test_a_second_signal_during_the_last_build_is_reported(self):
         (self.root / "hang").write_text("")

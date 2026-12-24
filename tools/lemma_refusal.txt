@@ -1,0 +1,14 @@
+
+ERROR: /path/to/project/BUILD.bazel:3:14: Checking the theorem of //:ring failed: (Exit 1): rattle failed: error executing RattleTheorem command (from _binary rule target //:ring) bazel-out/k8-fastbuild/bin/external/rattle+/rattle theorem --crate-name ring --output bazel-out/k8-fastbuild/bin/ring.theorem --threads 12 --logic-hashes ... (remaining 103 arguments skipped)
+
+Use --sandbox_debug to see verbose messages from the sandbox and retain the sandbox build root for debugging
+error: list a lemma about the terms that it did not look into — `grind` found no proof.
+  --> proofs/Walk.antt:13:34
+   |
+13 | walk_length slots head (suc m) = grind
+   |                                  ^^^^^
+      It did not look into `length (walk slots ((head + 1) % 16) m)`, `walk slots ((head + 1) % 16) m`, so these may not break the goal: the goal fails, where it asks for `length (walk slots head (suc m)) ≡ suc m`, at `length (walk slots ((head + 1) % 16) m)` = `1`, `(head + 1) % 16` = `1`, `head` = `0`, `m` = `0`, `(head + 1) / 16` = `0`
+
+found 1 error
+Use --verbose_failures to see the command lines of failed build steps.
+ERROR: Build did NOT complete successfully
