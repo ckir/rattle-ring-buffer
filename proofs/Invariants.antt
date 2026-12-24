@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ring.crate.given use sum-given
+from Rattle.ring.specs use sum as total_of
+from RattleGenerated.Prelude use length, ◌*◌, ◌+◌, ◌^◌, ◌≡◌, ◌≤◌
+
+-- What is true each time the loop in `sum` is about to take its next item.
+--   now.total       the running total so far
+--   now.x-iterator  the list of items the loop has not taken yet
+--   now.items.now   the whole list of eight items
+abbrev pub sum {𝓁} : sum-given {𝓁, _}
+sum = record {
+  loop-x = λ now.
+    (now.total + total_of now.x-iterator ≡ total_of now.items.now)
+    × (now.total + length now.x-iterator * 2 ^ 32 ≤ 8 * 2 ^ 32);
+}

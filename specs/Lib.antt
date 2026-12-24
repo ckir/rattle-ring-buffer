@@ -1,0 +1,6 @@
+from RattleGenerated.Prelude use List, [], ℕ, ◌+◌, ◌∷◌
+
+-- The total of a list of numbers.
+abbrev pub sum : List ℕ → ℕ
+sum [] = 0
+sum (x ∷ rest) = x + sum rest

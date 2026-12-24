@@ -64,6 +64,18 @@ impl Ring {
     }
 }
 
+/// The total of eight values. It can't overflow: eight values below 2^32 stay below 2^35.
+#[total]
+pub fn sum(items: &[u32; 8]) -> u64
+    ensures { result ≡ specs.sum items.now }
+{
+    let mut total: u64 = 0;
+    for &x in items {
+        total += x as u64;
+    }
+    total
+}
+
 #[total]
 fn main() -> u8
     ensures { result ≡ 0 }
