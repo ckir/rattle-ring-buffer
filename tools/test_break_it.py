@@ -3,10 +3,18 @@
 
 Run them from anywhere: python3 tools/test_break_it.py
 """
+import contextlib
+import io
+import os
 import pathlib
+import shutil
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -188,6 +196,163 @@ class Run(unittest.TestCase):
             break_it.run(self.source, [("gone", "c = 3", "c = 4", break_it.ACCEPT)], self.build(self.honest), print_to=None)
         self.assertEqual(self.seen, [])
         self.assertEqual(self.source.read_text(), self.GOOD)
+
+
+class Build(unittest.TestCase):
+    def test_it_builds_the_program_in_the_project_and_returns_all_its_output(self):
+        done = mock.Mock(returncode=3, stdout="out;", stderr="err")
+        with mock.patch.object(break_it.subprocess, "run", return_value=done) as ran:
+            self.assertEqual(break_it.build(), (3, "out;err"))
+        self.assertEqual(ran.call_args.args[0], ["bazel", "build", "//:ring"])
+        self.assertEqual(ran.call_args.kwargs["cwd"], break_it.ROOT)
+
+    def test_a_missing_bazel_is_a_failed_build(self):
+        with mock.patch.object(break_it.subprocess, "run", side_effect=FileNotFoundError("no bazel")):
+            self.assertEqual(break_it.build(), (127, "no bazel"))
+
+
+class Main(unittest.TestCase):
+    """main() with run() faked: what it checks first, and its exit status."""
+
+    def setUp(self):
+        self.handlers = {signum: signal.getsignal(signum) for signum in break_it.SIGNALS}
+
+    def tearDown(self):
+        for signum, handler in self.handlers.items():
+            signal.signal(signum, handler)
+
+    def status(self, result, source_text=None):
+        """The status main() exits with, what it printed, and how often it called run()."""
+        with tempfile.TemporaryDirectory() as folder:
+            source = break_it.SOURCE
+            if source_text is not None:
+                source = pathlib.Path(folder) / "main.rt"
+                source.write_text(source_text)
+            printed = io.StringIO()
+            with mock.patch.object(break_it, "run", return_value=result) as ran, \
+                    mock.patch.object(break_it, "SOURCE", source), contextlib.redirect_stdout(printed):
+                with self.assertRaises(SystemExit) as exit_:
+                    break_it.main()
+        return exit_.exception.code, printed.getvalue(), ran.call_count
+
+    def test_all_as_expected_exits_with_0(self):
+        code, printed, calls = self.status((0, True))
+        self.assertEqual((code, calls), (0, 1))
+        self.assertIn(f"{len(break_it.BUGS)} of {len(break_it.BUGS)} as expected", printed)
+
+    def test_an_unexpected_result_exits_with_1(self):
+        code, printed, _ = self.status((2, True))
+        self.assertEqual(code, 1)
+        self.assertIn(f"{len(break_it.BUGS) - 2} of {len(break_it.BUGS)} as expected", printed)
+
+    def test_a_failed_last_build_exits_with_1_and_claims_nothing(self):
+        code, printed, _ = self.status((0, False))
+        self.assertEqual((code, printed), (1, ""))
+
+    def test_a_function_that_is_not_total_stops_it_before_any_build(self):
+        code, _, calls = self.status((0, True), "#[total]\nfn a() {}\nfn b() {}\n")
+        self.assertEqual(calls, 0)
+        self.assertIn("not marked #[total]: b", code)
+
+    def test_it_catches_the_three_signals(self):
+        self.status((0, True))
+        for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            self.assertIs(signal.getsignal(signum), break_it.stop, signum)
+        with self.assertRaises(KeyboardInterrupt):
+            break_it.stop(signal.SIGTERM, None)
+
+
+FAKE_BAZEL = """#!{python}
+import pathlib, sys, time
+root = pathlib.Path({root!r})
+good = (root / "good.rt").read_text() == (root / "src" / "main.rt").read_text()
+with open(root / "log", "a") as log:
+    log.write("good\\n" if good else "changed\\n")
+if (root / "hang").exists():
+    time.sleep(20)
+sys.exit(0 if good else 1)
+"""
+
+
+class WholeScript(unittest.TestCase):
+    """The script as a process, on a copy of the project, with a fake bazel on PATH."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name).resolve()
+        for name in ("tools", "src", "bin", "empty"):
+            (self.root / name).mkdir()
+        shutil.copy(break_it.ROOT / "tools" / "break_it.py", self.root / "tools")
+        self.good = break_it.SOURCE.read_text()
+        (self.root / "src" / "main.rt").write_text(self.good)
+        (self.root / "good.rt").write_text(self.good)
+        bazel = self.root / "bin" / "bazel"
+        bazel.write_text(FAKE_BAZEL.format(python=sys.executable, root=str(self.root)))
+        bazel.chmod(0o755)
+
+    def start(self, path):
+        process = subprocess.Popen([sys.executable, str(self.root / "tools" / "break_it.py")],
+                                   env={"PATH": str(self.root / path), "PYTHONDONTWRITEBYTECODE": "1"},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(process.kill)
+        return process
+
+    def builds(self):
+        log = self.root / "log"
+        return log.read_text().split() if log.exists() else []
+
+    def wait_for_builds(self, count):
+        deadline = time.monotonic() + 15
+        while len(self.builds()) < count:
+            self.assertLess(time.monotonic(), deadline, f"build {count} never started")
+            time.sleep(0.02)
+
+    def source(self):
+        return (self.root / "src" / "main.rt").read_text()
+
+    def test_each_signal_restores_the_source_and_builds_it_again(self):
+        for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=signum):
+                (self.root / "log").unlink(missing_ok=True)
+                (self.root / "hang").write_text("")
+                process = self.start("bin")
+                self.wait_for_builds(1)
+                self.assertNotEqual(self.source(), self.good)
+                (self.root / "hang").unlink()
+                process.send_signal(signum)
+                _, errors = process.communicate(timeout=15)
+                self.assertEqual(process.returncode, 130)
+                self.assertEqual(self.source(), self.good)
+                self.assertEqual(self.builds(), ["changed", "good"])
+                self.assertIn("break_it: interrupted", errors)
+                self.assertNotIn("was not built again", errors)
+
+    def test_a_second_signal_during_the_last_build_is_reported(self):
+        (self.root / "hang").write_text("")
+        process = self.start("bin")
+        self.wait_for_builds(1)
+        process.send_signal(signal.SIGTERM)
+        self.wait_for_builds(2)
+        process.send_signal(signal.SIGTERM)
+        _, errors = process.communicate(timeout=15)
+        self.assertEqual(process.returncode, 130)
+        self.assertEqual(self.source(), self.good)
+        self.assertEqual(self.builds(), ["changed", "good"])
+        self.assertIn("was not built again", errors)
+
+    def test_a_build_that_always_passes_fails_the_check(self):
+        (self.root / "bin" / "bazel").write_text(f"#!{sys.executable}\n")
+        output, _ = (process := self.start("bin")).communicate(timeout=30)
+        self.assertEqual(process.returncode, 1)
+        self.assertIn("ACCEPTED     (UNEXPECTED) new starts with a length of 1", output)
+        self.assertEqual(self.source(), self.good)
+
+    def test_without_bazel_it_fails_and_leaves_the_source_alone(self):
+        _, errors = (process := self.start("empty")).communicate(timeout=30)
+        self.assertEqual(process.returncode, 1)
+        self.assertEqual(self.source(), self.good)
+        self.assertIn("was not built again", errors)
 
 
 if __name__ == "__main__":

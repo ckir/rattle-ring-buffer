@@ -68,9 +68,10 @@ also requires every function to be marked `#[total]`, since removing that mark b
 source file is restored and the unchanged program is built again at the end, also if the check is
 interrupted.
 
-`python3 tools/test_break_it.py` tests the check's own logic in under a second, without a compiler:
-how it reads the compiler's output (against a real refusal kept in `tools/real_refusal.txt`), how it
-judges each change, and its clean-up.
+`python3 tools/test_break_it.py` tests the check itself in a few seconds, without a compiler: how it
+reads the compiler's output (against a real refusal kept in `tools/real_refusal.txt`), how it judges
+each change, its exit status, and its clean-up when it is interrupted, for which it runs the script
+against a stand-in for `bazel`.
 
 ## Layout
 
