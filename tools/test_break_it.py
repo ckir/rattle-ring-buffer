@@ -210,15 +210,15 @@ class Table(unittest.TestCase):
                                 if lemma + " slots" in old.split("grind", 1)[1] and lemma + " slots" not in new.split("grind", 1)[1]),
                          ["walk_length", "walk_push"])
         sets = [bug for bug in bugs if bug[4] == "proofs/Lib.antt"]
-        removed = sorted((old.split(" = ")[0].split()[-1], (set(old.split("(")[1].split(")")[0].split(", "))
-                                                            - set(new.split("(")[1].split(")")[0].split(", "))).pop())
-                         for _, old, new, _, _ in sets)
-        self.assertEqual(removed, [("default_tactic", "walk_length"), ("impl-Ring-pop-default_tactic", "walk_first"),
-                                   ("impl-Ring-push-default_tactic", "walk_length"),
-                                   ("impl-Ring-push-default_tactic", "walk_push")])
-        self.assertEqual(sorted(expected for _, _, _, expected, _ in sets),
-                         [("impl-Ring-len", "returns"), ("impl-Ring-pop", "returns-clause-some"),
-                          ("impl-Ring-push", "returns-clause-fits"), ("impl-Ring-push", "returns-clause-room")])
+        # Each removal is paired with the goal it has to open: which rule set, which lemma, which goal.
+        paired = sorted((old.split(" = ")[0].split()[-1],
+                         (set(old.split("(")[1].split(")")[0].split(", ")) - set(new.split("(")[1].split(")")[0].split(", "))).pop(),
+                         expected) for _, old, new, expected, _ in sets)
+        self.assertEqual(paired, [
+            ("default_tactic", "walk_length", ("impl-Ring-len", "returns")),
+            ("impl-Ring-pop-default_tactic", "walk_first", ("impl-Ring-pop", "returns-clause-some")),
+            ("impl-Ring-push-default_tactic", "walk_length", ("impl-Ring-push", "returns-clause-fits")),
+            ("impl-Ring-push-default_tactic", "walk_push", ("impl-Ring-push", "returns-clause-room"))])
 
 
 class Totality(unittest.TestCase):
