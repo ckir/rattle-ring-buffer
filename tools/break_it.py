@@ -18,8 +18,8 @@ There are six kinds of change:
 - A lemma taken away. Each handwritten lemma in proofs/Walk.antt is taken
   out of the line in proofs/Lib.antt that hands it to a function: a goal of
   that function has to open. The two proofs by induction also lose their
-  recursive call: the build has to report an error in proofs/Walk.antt on the
-  changed line. If the build ever accepts one of these, the lemma or the
+  recursive call: the tactic has to find no proof, on the changed line of
+  proofs/Walk.antt. If the build ever accepts one of these, the lemma or the
   induction is no longer needed, and the README would be out of date.
 - A change that no caller can see, marked ACCEPT: an empty buffer holds
   nothing wherever its `head` points. The build accepts it, and the check
@@ -76,7 +76,7 @@ LEMMA = (FILE, WALK, AT_CHANGE)
 
 # (name, text to find exactly once, replacement, expected[, file]). The file is src/main.rt unless given.
 # expected is (function, goal), or (FILE, a proof file that has to fail), or ACCEPT. With AT_CHANGE as a third
-# part, the proof file has to fail on a line that the entry changed.
+# part, the proof file has to fail on a line that the entry changed, with the tactic finding no proof.
 BUGS = [
     ("new starts with a length of 1", "head: 0, len: 0 }", "head: 0, len: 1 }", ("impl-Ring-new", "returns")),
     ("len always returns 0", "        self.len\n    }", "        0\n    }", ("impl-Ring-len", "returns")),
@@ -250,16 +250,20 @@ def open_goals(output):
     return goals
 
 
+NO_PROOF = "found no proof"
+
+
 def proof_file_fails(output, file, lines=None):
     """Whether the build reports an error placed in this file: an `error:` line with the file's `-->` line next.
 
     The file's name anywhere else in the output does not count, and the words of the error are not read.
-    With `lines` as (first, last), the error also has to be placed on one of those lines of the file.
+    With `lines` as (first, last), the error also has to be placed on one of those lines of the file,
+    and it has to be the tactic's own: its line has to say that it found no proof.
     """
     shown = output.splitlines()
     for error, place in zip(shown, shown[1:]):
         at = ERROR.match(error) and re.match(rf"\s*--> (?:\S+/)?{re.escape(file)}:(\d+)", place)
-        if at and (lines is None or lines[0] <= int(at.group(1)) <= lines[1]):
+        if at and (lines is None or (lines[0] <= int(at.group(1)) <= lines[1] and NO_PROOF in error)):
             return True
     return False
 
@@ -288,9 +292,9 @@ def totality_problems(text):
 
 
 def changed_lines(good, old, new):
-    """The lines (first, last) that an entry changes: those its text is on, or its replacement if that is longer."""
+    """The lines (first, last) of the changed file that an entry's replacement is on. The build reports those."""
     first = good[:good.index(old)].count("\n") + 1
-    return first, first + max(old.rstrip("\n").count("\n"), new.rstrip("\n").count("\n"))
+    return first, first + new.rstrip("\n").count("\n")
 
 
 def verdict(code, output, expected, lines=None):

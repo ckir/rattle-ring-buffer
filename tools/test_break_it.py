@@ -167,6 +167,10 @@ class Verdict(unittest.TestCase):
         self.assertEqual(break_it.verdict(1, LEMMA_REFUSAL, at_change, (20, 24)), ("WRONG REASON", False))
         self.assertEqual(break_it.verdict(1, LEMMA_REFUSAL, at_change), ("WRONG REASON", False))  # no lines: not judged
         self.assertEqual(break_it.verdict(0, "", at_change, (13, 13)), ("ACCEPTED", False))
+        # Another kind of error on the changed line, such as a misspelt name, is not the lemma being needed.
+        for other in ("error: `grindd` is not in scope\n  --> proofs/Walk.antt:13:34",
+                      "error: found no proof\n      a note\n  --> proofs/Walk.antt:13:34"):
+            self.assertEqual(break_it.verdict(1, other, at_change, (13, 13)), ("WRONG REASON", False), other)
         # Without AT_CHANGE the place inside the file is not read, as before.
         self.assertEqual(break_it.verdict(1, LEMMA_REFUSAL, (break_it.FILE, "proofs/Walk.antt"), (20, 24)), ("REFUSED", True))
 
@@ -212,8 +216,9 @@ class Table(unittest.TestCase):
         self.assertEqual(removed, [("default_tactic", "walk_length"), ("impl-Ring-pop-default_tactic", "walk_first"),
                                    ("impl-Ring-push-default_tactic", "walk_length"),
                                    ("impl-Ring-push-default_tactic", "walk_push")])
-        self.assertEqual(sorted(expected[0] for _, _, _, expected, _ in sets),
-                         ["impl-Ring-len", "impl-Ring-pop", "impl-Ring-push", "impl-Ring-push"])
+        self.assertEqual(sorted(expected for _, _, _, expected, _ in sets),
+                         [("impl-Ring-len", "returns"), ("impl-Ring-pop", "returns-clause-some"),
+                          ("impl-Ring-push", "returns-clause-fits"), ("impl-Ring-push", "returns-clause-room")])
 
 
 class Totality(unittest.TestCase):
@@ -381,12 +386,20 @@ class Run(unittest.TestCase):
             refusal = f"error: found no proof\n  --> proofs/Walk.antt:{line}:9"
             answers = lambda text, refusal=refusal: (1, refusal) if "three = grind\n" in proof.read_text() else (0, "")
             self.assertEqual(break_it.run(self.root, entry, self.build(answers), print_to=None), (wrong, True), line)
-        # An entry of two lines is judged over both, and over the lines its replacement has.
+        # The lines are those of the changed file: two lines replaced by one are judged on that one.
         entry = [("two", "two\nthree = grind (three)", "x", ("file", "proofs/Walk.antt", break_it.AT_CHANGE), "proofs/Walk.antt")]
-        for line, wrong in ((2, 0), (3, 0), (4, 1), (1, 1)):
+        for line, wrong in ((2, 0), (3, 1), (4, 1), (1, 1)):
             refusal = f"error: found no proof\n  --> proofs/Walk.antt:{line}:9"
             answers = lambda text, refusal=refusal: (1, refusal) if "three" not in proof.read_text() else (0, "")
             self.assertEqual(break_it.run(self.root, entry, self.build(answers), print_to=None), (wrong, True), line)
+
+    def test_the_changed_lines_are_those_of_the_replacement(self):
+        good = "one\ntwo\nthree\nfour\n"
+        self.assertEqual(break_it.changed_lines(good, "two", "x"), (2, 2))
+        self.assertEqual(break_it.changed_lines(good, "wo\nthr", "x"), (2, 2))       # starts and ends inside a line
+        self.assertEqual(break_it.changed_lines(good, "two", "x\ny\nz"), (2, 4))     # a longer replacement
+        self.assertEqual(break_it.changed_lines(good, "two\n", "x\ny\n"), (2, 3))    # a last line break adds no line
+        self.assertEqual(break_it.changed_lines(good, "two\n", ""), (2, 2))          # a deletion: the line now there
 
     def test_a_bug_that_is_accepted_is_counted(self):
         wrong, rebuilt = break_it.run(self.root, self.BUGS, self.build(lambda text: (0, "")), print_to=None)

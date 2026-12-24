@@ -35,8 +35,10 @@ The six `lemma:` entries fail the check if a lemma, or the recursive call of an 
 being needed. Something added to a rule set or to a proof that the build does not need would go
 unnoticed.
 
-- Compensation: each part of the three proofs and of the three rule sets was taken out by hand once,
-  on 2026-12-24, and the build failed each time. The files are short enough to read.
+- Compensation: each part of the three proofs, and each lemma in the three rule sets, was taken out
+  by hand once, on 2026-12-24, and the build failed each time. One thing is known to be unneeded and
+  is kept: `auto`, Rattle's standard list of library facts, in the rule sets. The files are short
+  enough to read.
 
 ## The definitions in `specs/Lib.antt` are checked by examples only
 
@@ -47,11 +49,12 @@ unnoticed.
 
 ## The lemmas are needed only because the tactic stops at 8
 
-The automatic tactic tries every case of a number known to be at most 8
-(`antt/crates/antt-tactics/src/grind/returns.rs:38` in Rattle at `3237c1496`). The buffer has sixteen
+The automatic tactic's main step, `grind`, tries every case of a number known to be at most 8
+(`antt/crates/antt-tactics/src/grind/returns.rs:38` in Rattle at `3237c1496`; its other step has a
+limit of 256 and did not close these goals at sixteen, measured). The buffer has sixteen
 slots, so `len`, `push` and `pop` need the lemmas in `proofs/Walk.antt`. A newer Rattle that tries
-more cases would prove them without. The lemmas are written for 16; another capacity needs them with
-another number.
+more cases would prove them without. `walk_length` and `walk_push` are written for 16; another
+capacity needs them with another number.
 
 - Compensation: the six `lemma:` entries. If the build ever accepts the program without a lemma, the
   check fails and says which.

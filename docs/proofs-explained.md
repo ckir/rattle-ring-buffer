@@ -21,8 +21,9 @@ slot after 15 be slot 0.
 
 So when `len` promises `result ≡ length self.now`, the build has to show that the count the code
 keeps equals the length of `walk slots head len`. With eight slots, Rattle's automatic tactic did
-that by trying every count from 0 to 8. It tries every case only for numbers known to be at most 8.
-At sixteen it no longer does, and it can't see a fact about a walk of *any* length by itself. That
+that by trying every count from 0 to 8. Its main step tries every case only for numbers known to be
+at most 8. At sixteen the goals stay open (measured), and the tactic can't see a fact about a walk
+of *any* length by itself. That
 takes an argument that works for every length at once, which is what induction is.
 
 ## Reading the notation
@@ -166,8 +167,9 @@ pub ruleset impl-Ring-push-default_tactic = (auto, walk_length, walk_push)
 pub ruleset impl-Ring-pop-default_tactic = (auto, walk_first)
 ```
 
-A rule set is the list of things the build tries a function's goals with. `auto` is the automatic
-tactic. Naming a lemma beside it lets the tactic use that lemma wherever it fits.
+A rule set is a list of facts that the automatic tactic may use on a function's goals. `auto` is
+Rattle's standard list of library facts, the one every program gets when it says nothing. Naming a
+lemma beside it lets the tactic use that lemma wherever it fits.
 
 - The first line is for every function that has no line of its own. `len` is one: with
   `walk_length` it can show that the count equals the length of the list.
@@ -175,5 +177,6 @@ tactic. Naming a lemma beside it lets the tactic use that lemma wherever it fits
   So `walk_length` is named again, beside `walk_push`.
 - `pop` needs only `walk_first`.
 
-Each name in these lines is needed. Take any one out and a goal of that function opens again. The
-break-it check does that for all four.
+Each lemma named in these lines is needed. Take any one out and a goal of that function opens
+again. The break-it check does that for all four. `auto` is different: this program builds without
+it today. It stays so that these lines add to what Rattle gives by default and take nothing away.

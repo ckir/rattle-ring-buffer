@@ -39,7 +39,7 @@ Rattle's automatic tactic closes most goals by itself. Four proofs are written b
 - **The loop invariant for `sum`**, in `proofs/Invariants.antt`: what is true each time round the
   loop.
 - **`walk_length`**, by induction: a walk of `n` slots gives `n` values. `len` needs it, and so does
-  everything that speaks of the buffer's length.
+  `push`.
 - **`walk_push`**, by induction: writing the slot just past the values held gives the same values
   with the new one at the back. `push` needs it.
 - **`walk_first`**, by cases: the first value of a walk is what the slot at the front holds. `pop`
@@ -49,8 +49,8 @@ The last three are in `proofs/Walk.antt`, and three lines in `proofs/Lib.antt` h
 functions that need them. `docs/proofs-explained.md` goes through each line by line, for a reader
 new to Rattle.
 
-With eight slots none of the three was needed. The tactic tries every case of a number known to be
-at most 8, so it could follow a walk to its end. At sixteen it no longer does, and a fact about a
+With eight slots none of the three was needed. The tactic's main step tries every case of a number
+known to be at most 8, so it could follow a walk to its end. At sixteen the goals stay open, and a fact about a
 walk of any length takes an argument by induction: prove it for a walk of nothing, then for one more
 value, assuming it for one fewer.
 
@@ -75,8 +75,8 @@ each returns.
   verify. No caller could tell the difference.
 - The definitions in `specs/Lib.antt` are checked against five examples, not proved right in general.
   They are short enough to read.
-- The capacity and the element type are fixed: sixteen values of `u32`. The three lemmas are
-  written for 16; another capacity needs them with another number.
+- The capacity and the element type are fixed: sixteen values of `u32`. Two of the three
+  lemmas are written for 16; another capacity needs them with another number.
 
 ## Building
 
@@ -107,7 +107,7 @@ bazel run //:ring.tests.dev   # the same for the test functions
   `proofs/Examples.antt` for each.
 - Six take a lemma away. Four take one out of the line in `proofs/Lib.antt` that hands it to a
   function, and a goal of that function has to open. Two take the recursive call out of a proof by
-  induction, and the build has to report an error on that line of `proofs/Walk.antt`. If the build
+  induction, and the tactic has to find no proof on that line of `proofs/Walk.antt`. If the build
   ever accepted one, that lemma or that induction would no longer be needed.
 - One is the change from "What is not proved" that no caller can see. The build accepts it, and the
   check fails if that ever changes, so this README can't drift from the contracts unnoticed.
@@ -127,7 +127,7 @@ so together they guard the line `#![total]` and catch a function that is let off
 Each changed file is put back before the next change is tried, and the unchanged program is built
 again at the end, also if the check is interrupted.
 
-`python3 tools/test_break_it.py` tests the check itself in a few seconds, without a compiler: how it
+`python3 tools/test_break_it.py` tests the check itself in about fifteen seconds, without a compiler: how it
 reads the compiler's output (against three real refusals kept in `tools/`), how it judges
 each change, its exit status, and its clean-up when it is interrupted, for which it runs the script
 against a stand-in for `bazel`.
@@ -138,7 +138,7 @@ against a stand-in for `bazel`.
 - `specs/Lib.antt`: the definitions the contracts refer to, `walk` and `sum`.
 - `proofs/Invariants.antt`: the loop invariant for `sum`.
 - `proofs/Walk.antt`: the three lemmas about `walk`.
-- `proofs/Lib.antt`: names the automatic tactic, and which lemmas each function is given.
+- `proofs/Lib.antt`: which lemmas the automatic tactic is given for each function.
 - `proofs/Examples.antt`: worked examples of the definitions.
 - `proofs/Guarantee.antt`: what the build claims for `main`.
 - `tools/break_it.py`: the break-it check, with its own tests in `tools/test_break_it.py`.
