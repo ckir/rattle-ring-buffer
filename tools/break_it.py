@@ -355,7 +355,13 @@ def run(root, bugs, build, print_to=sys.stdout):
                     print(f"    {line}", file=print_to, flush=True)
     finally:
         restarted = restore(root, good)
-        noted = release()
+        noted = False
+        while True:  # a signal can raise inside release() itself
+            try:
+                noted = release() or noted
+                break
+            except KeyboardInterrupt:
+                noted = True
         interrupted = restarted or noted
         # Every file is whole again here. The rebuild can be interrupted again.
         try:

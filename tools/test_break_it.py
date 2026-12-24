@@ -380,6 +380,22 @@ class Run(unittest.TestCase):
                 self.assertEqual(self.spec.read_text(), self.SPEC)
                 self.assertEqual(self.seen[-1], self.GOOD)
 
+    def test_a_signal_while_letting_go_still_builds_again(self):
+        # stop() can raise inside release(), between its two statements.
+        real, calls = break_it.release, []
+
+        def interrupted_once():
+            calls.append(1)
+            if len(calls) == 2:   # the first is at the start of run()
+                raise KeyboardInterrupt
+            return real()
+
+        with mock.patch.object(break_it, "release", interrupted_once):
+            with self.assertRaises(KeyboardInterrupt):
+                break_it.run(self.root, self.BUGS, self.build(self.honest), print_to=None)
+        self.assertEqual(self.seen[-1], self.GOOD)
+        self.assertEqual(len(self.seen), 3)   # both entries, then the unchanged program
+
     def test_an_interrupt_during_the_restore_of_a_finished_run_is_not_lost(self):
         real, calls = break_it.write_whole, []
 
