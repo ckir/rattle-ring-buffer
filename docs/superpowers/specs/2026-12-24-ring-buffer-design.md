@@ -2,6 +2,9 @@
 
 Date: 2026-12-24. Status: approved by the owner on 2026-12-24 and built.
 
+This is the design as it was approved. The code has moved on since, mainly in how it is checked: see
+`README.md` for what the repository holds now, and `docs/accepted-boundaries.md` for what is left out.
+
 ## Intent
 
 A first project in Rattle that can be finished in one or two sessions and shows what Rattle proves that
@@ -39,11 +42,11 @@ Rust does not. The owner chose a ring buffer with one handwritten loop proof.
   so updating either one without the other can make every build fail at the logic check.
 - The project is its own Bazel module in this folder, pointing at `rattle-src/rattle` with
   `local_path_override`, as `rattle/tests/outside` does. Bazel 9.3.1.
-- 8 cores and about 11 GiB of memory available. The first build proves `core`, which takes more than
-  seven minutes here and happens once per Bazel workspace, so this project pays it again on its own
-  first build even though the smoke test already did. Later builds took about 10 seconds.
-- The link at `rattle-src/rattle/build/rattle` points at `~/.local/bin/rattle`. Cleaning the Rattle
-  checkout with `git clean -fdx` removes it, and it then has to be made again.
+- The first build proves `core`, which took more than seven minutes on the machine used and happens
+  once per Bazel workspace, so this project pays it again on its own first build even though the
+  smoke test already did. Later builds took about 10 seconds.
+- `rattle-src/rattle/build/rattle` is a link to the installed compiler. Cleaning the Rattle checkout
+  with `git clean -fdx` removes it, and it then has to be made again.
 
 ## Approaches considered
 

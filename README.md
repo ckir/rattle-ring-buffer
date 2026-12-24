@@ -50,7 +50,7 @@ contents as a list would close this, and is the planned next step.
 
 You need Bazel 9.3.1 and a checkout of [Rattle](https://github.com/anthropics/rattle) at
 `../rattle-src`, with its compiler at `../rattle-src/rattle/build/rattle`. This project was built
-against Rattle commit `3237c1496`.
+against Rattle commit `3237c1496`. The program targets x86_64 Linux only.
 
 ```sh
 bazel build //:ring     # compiles and verifies; the first run also proves Rattle's core library

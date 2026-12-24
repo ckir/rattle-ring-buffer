@@ -22,8 +22,9 @@ function has an entry that makes it panic, and every one but `sum` has an
 entry that makes it never return. Each is refused only while the function
 still has to keep that half, so together they guard the line `#![total]` and
 catch a function that is let off either half, however that is written. `sum`
-has no never-returns entry because its loop needs an invariant either way;
-that it returns is guarded by `main`, which is total and calls it. Before
+has no never-returns entry because a loop added to it has no invariant in
+proofs/Invariants.antt, which fails the build for another reason; that it
+returns is guarded by `main`, which is total and calls it. Before
 anything is changed, the check also looks for the line and for the usual ways
 to opt out, only to say so sooner and more clearly.
 
