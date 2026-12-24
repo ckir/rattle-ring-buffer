@@ -27,8 +27,10 @@ by hand and understood.
 - An element type other than `u32`.
 - `std`, the heap, IO, threads, raw pointers.
 - More operations (`push_front`, `pop_back`, `peek`, iteration).
-- Trying wrong changes to `proofs/`. A proof that is wrong fails the build by itself
-  (`rattle/docs/THREAT_MODEL.md:3`), so there is no class of wrong proof that builds.
+- Trying wrong changes to the proofs of goals. A wrong proof of a goal fails the build by itself
+  (`rattle/docs/THREAT_MODEL.md:3`). That does not cover the two files that state extra claims,
+  `proofs/Examples.antt` and `proofs/Guarantee.antt`: those can be emptied or removed and the build
+  still passes, so the break-it check guards them (see "The break-it check").
 - A second package beside the first. The owner ruled: replace in place.
 
 ## Anti-goals
@@ -47,7 +49,8 @@ by hand and understood.
   (`antt/crates/antt-tactics/src/grind/returns.rs:38`, `FEW`), which lets it unfold the walk below to its
   end. With a capacity of 9 or more those two would need lemmas of their own. The README has to say so.
 - The first project's last commit, `36b530a`, gets the tag `lengths-only` before any file changes, so the
-  first version stays one click away.
+  first version stays one click away. The tag is made locally at the start and pushed together with the
+  finished work, not before: a public tag is awkward to take back if the project stalls.
 
 ## Approaches
 
@@ -116,9 +119,14 @@ walk_push : (slots : List ℕ) (n head value : ℕ)
 
 The lemma goes in a new `proofs/Walk.antt`, wired in by `pub mod Walk` in `proofs/Lib.antt`. First
 choice: add it to the default tactic's rule set, so that `push`'s goal stays one the tactic proves and a
-bug in `push` still shows as an open goal of `impl-Ring-push`. If the tactic does not close the goal with
-the lemma in its set, answer the goal by hand in `proofs/Lib.antt`; a bug in `push` with room then shows
-as an error in that proof file, and the four entries on that path expect the second reason below.
+bug in `push` still shows as an open goal of `impl-Ring-push`. The `len + 1` against `suc len` bridge may
+stop that; a second lemma stated with `n + 1` is the first thing to try.
+
+If the tactic still does not close the goal, a handwritten answer to the goal is NOT simply taken: stop
+and ask the owner. A handwritten answer cites the facts of `push`'s body by name, so almost any change to
+that body breaks the answer file, whether or not the contract forbids the change. Every entry that
+touches `push` would then be "refused" without showing that the contract refuses it, and the break-it
+check would say less than it seems to. That trade is the owner's to make.
 
 By induction on `n`, with `head` left general so that the step can use it at `(head + 1) % 8`. The step
 also needs that the stored slot is not the front one when `n > 0` (`(head + suc n) % 8 ≢ head` for
@@ -172,10 +180,17 @@ message; the per-function entries stay as the guard for the other functions.
 
 ### The break-it check
 
-- Each entry may name the file it changes; the default stays `src/main.rt`. The changed file is restored
-  after every entry, before the next one runs, and again at the end under the same rules as now (also on
-  a signal). Today the script restores only at the end (`tools/break_it.py:204-214`), which is right for
-  one file and wrong for two.
+- Each entry may name the file it changes; the default stays `src/main.rt`. Before anything is changed,
+  every entry's text is checked to be in its file exactly once (as now for one file). The changed file
+  is restored after every entry, before the next one runs, with signals held off during the write as the
+  final restore does now; at the end every file any entry names is restored, under the same rules.
+  Today the script restores one file, only at the end (`tools/break_it.py:204-214`).
+- Places that name `src/main.rt` alone are brought along: the totality check and messages
+  (`tools/break_it.py:222,236`), the script's own note on recovering after a kill
+  (`tools/break_it.py:34-35`) and its entry in `docs/accepted-boundaries.md`, which must name every file
+  an entry can change (`git checkout -- src/main.rt specs/Lib.antt`).
+- When an entry is not as expected, the script prints the `error:` lines and goal lines of that build.
+  Today it prints only the label, and the files are already restored by then.
 - A second accepted reason, beside an open goal: a named proof file fails to check. It is matched as an
   `error:` line followed by a line that is optional spaces, `--> `, an optional path prefix, then
   `proofs/NAME.antt:`. The words after `error:` are not matched; they vary. The file's bare name
@@ -183,8 +198,10 @@ message; the per-function entries stay as the guard for the other functions.
 - New entries change `specs/Lib.antt`: `walk` steps by 2; `walk` always reads slot 0; `walk` of length
   0 is not empty; `sum` drops an item; `sum` of the empty list is 1. Each has to be refused with an
   error in `proofs/Examples.antt`, whatever else also fails. These entries are also what guards the
-  wiring: with the line `pub mod Examples` deleted the build still passes, and then these entries are no
-  longer refused for their reason, so the check fails. (The default `0` that `walk` passes to `get_or` is
+  examples: with `proofs/Examples.antt` emptied, or removed together with its `pub mod` line, the build
+  still passes, and then these entries are no longer refused for their reason, so the check fails.
+  (Removing the `pub mod` line alone is refused by the compiler: measured in the probe, "no `mod` line
+  names this file".) (The default `0` that `walk` passes to `get_or` is
   not an entry: every index it reads is below 8, so no caller can see the default.)
 - The 32 code-bug entries stay in meaning. Three of them quote lines of `main` that change
   (`tools/break_it.py:83,93,100`); their text is rewritten. All expected goals are measured again.
@@ -193,13 +210,16 @@ message; the per-function entries stay as the guard for the other functions.
   of `main`, where `main` catches it first).
 - One entry weakens `main`'s own contract in `src/main.rt` (`result ≡ 17` to `result ≤ 17`), which no
   proof goal objects to; only `proofs/Guarantee.antt` can refuse it, by the second reason. This entry
-  also guards the wiring: with the line `mod Guarantee` deleted it is accepted, and the check fails.
+  also guards the file: with its claim emptied, or the file removed together with its `mod` line, the
+  entry is accepted, and the check fails.
   The real error text is saved and pinned by a unit test, as `tools/real_refusal.txt` is for the first
   reason.
 - `tools/test_break_it.py`: its tests that assume one source file and one reason
   (`tools/test_break_it.py:116-119,168-174,327-332`) are rewritten, and it gains tests for entries that
-  name a file, for the restore after each entry, and for the second reason (including that a bare file
-  name elsewhere in the output is not enough).
+  name a file, for the restore after each entry (also when a signal arrives during an entry on
+  `specs/Lib.antt`; the fake `bazel` and the whole-script tests at `tools/test_break_it.py:307-317,355-400`
+  learn about the second file), for the second reason (including that a bare file name elsewhere in the
+  output is not enough), and for the printed errors of an unexpected entry.
 
 ### The six known limits
 
@@ -214,29 +234,34 @@ message; the per-function entries stay as the guard for the other functions.
 
 ### Documents
 
-- `README.md`: "What is proved" and "What is not proved" rewritten; the capacity caveat; the new exit
-  status; the counts of entries.
+- `README.md`: the opening description, "What is proved" and "What is not proved" rewritten; the
+  capacity caveat; the new exit status; the break-it section (more than one file, the two reasons, the
+  counts); the layout with the new proof files; a line pointing at the tag `lengths-only` for the first
+  version.
+- `docs/superpowers/specs/2026-12-24-ring-buffer-design.md`: a line at the top saying this design
+  follows it and that the tag holds the code it describes.
 - `docs/accepted-boundaries.md`: remove "Buffer contents are not specified"; narrow "Wrong changes outside
   `src/main.rt` are not tried" to what is left (`BUILD.bazel`, `MODULE.bazel`, and why `proofs/` needs no
   entries); add the capacity caveat.
 
 ## Order of work
 
-1. Tag `36b530a` as `lengths-only` and push the tag.
+1. Tag `36b530a` as `lengths-only`, locally.
 2. The model and the contracts, with `push`'s `room` clause cut for the moment to
    `(result ≡ true) × (length self.new ≡ length self.old + 1)`, so the build passes and everything
    automatic is seen to be automatic. The length has to stay in the cut clause: `main` and the two edge
    tests count on it. Measured in the probe: `push` proves automatically with this cut clause, and with
    `result ≡ true` alone a `main` that reads the length fails. `main` and the tests stay as they are;
-   the helpers are rewritten except `pushes`' `room` clause. Not yet measured: that `sum`, the `bounded`
+   the helpers are rewritten, `pushes`' `room` clause to the same cut clause. Not yet measured: that `sum`, the `bounded`
    clause, the tests and the helpers all still pass at this step; the step is done when the build says so.
 3. The lemma and the goal's answer; restore `push`'s full clause, in `pushes` too. Then the new `main`
    and the test of order, which both need that clause. Build passes.
 4. `proofs/Examples.antt` and `proofs/Guarantee.antt`.
 5. The break-it check: entries per file, the spec entries, the rewritten contract entries, the flipped
    known limits, the Guarantee entry; its unit tests.
-6. README and accepted boundaries.
+6. README, accepted boundaries, the note on the first design.
 7. Code review rounds until clean, then the test audit, as for the first project.
+8. Push the work and the tag.
 
 Step 2 must not be committed as finished work: a commit with the cut clause says so in its message, and
 step 3 follows before anything is called done.
@@ -255,6 +280,12 @@ Folded from agy's first round, each checked: the cut clause in step 2 has to kee
 restore after each entry; where the lemma lives and the rule-set-first choice; the strict match for the
 second reason; that the spec entries and the Guarantee entry are what guard the two wiring lines; the
 three entries that quote `main`; the count of contract entries; what the probe did not cover.
+
+Folded from agy's second round, each checked: a proof file left without its `mod` line is refused by
+the compiler, so the guards are against emptying or removing the file (measured; the first round had
+this wrong); `pushes` takes the cut clause in step 2; a handwritten answer for `push` goes to the owner
+first; the restore and the pre-check for several files, and the places that name one file; printing the
+errors of an unexpected entry; the tag is pushed last; the README and the first design are brought along.
 
 Folded from Claude's own pass, each measured in the probe: `main` and the test of order cannot move
 before `push` states its contents (order of work, steps 2 and 3); how the two new proof files are wired
