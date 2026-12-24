@@ -1,0 +1,14 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use List, [], length, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌
+from Rattle.ring.specs use walk
+from native.List use elements, get_or, lengths, set
+
+-- Storing at the slot just past the walk makes the walk one longer, with that value last.
+pub walk_push : (slots : List ℕ) (n head value : ℕ)
+    → length slots ≡ 8 → head < 8 → n < 8
+    → walk (set slots ((head + n) % 8) value) head (suc n) ≡ walk slots head n ++ [ value ]
+walk_push slots zero head value eight inside few = grind (elements, lengths)
+walk_push slots (suc m) head value eight inside few =
+    let next : (head + 1) % 8 < 8 = omega in
+    let fewer : m < 8 = omega in
+    grind (elements, lengths, walk_push slots m ((head + 1) % 8) value eight next fewer)

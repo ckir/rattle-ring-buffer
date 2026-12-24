@@ -1,4 +1,11 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
+pub mod Walk
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.ring.crate.proofs.Walk use walk_push
+
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub ruleset impl-Ring-push-default_tactic = (auto, walk_push)

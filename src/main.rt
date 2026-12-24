@@ -38,7 +38,7 @@ impl Ring {
 
     /// Adds a value at the back. A full buffer refuses it and stays as it was.
     pub fn push(&mut self, value: u32) -> bool
-        ensures room { length self.old < 8 → (result ≡ true) × (length self.new ≡ length self.old + 1) }
+        ensures room { length self.old < 8 → (result ≡ true) × (self.new ≡ self.old ++ [ value ]) }
         ensures full { length self.old ≡ 8 → (result ≡ false) × (self.new ≡ self.old) }
     {
         if self.len == 8 {
@@ -75,18 +75,22 @@ pub fn sum(items: &[u32; 8]) -> u64
     total
 }
 
-/// Uses the buffer and `sum`, and exits with what they give: a length of 2 and a total of 10.
+/// Uses the buffer and `sum`, and exits with what they give: the value popped first (5), a length of 2
+/// and a total of 10.
 fn main() -> u8
-    ensures { result ≡ 12 }
+    ensures { result ≡ 17 }
 {
     let mut ring = Ring::new();
     ring.push(5);
     ring.push(6);
     ring.push(7);
-    ring.pop();
+    let first = match ring.pop() {
+        Some(value) => value,
+        None => 0,
+    };
     let held = ring.len();
     let total = sum(&[1, 2, 3, 4, 0, 0, 0, 0]);
-    (held as u64 + total) as u8
+    (first as u64 + held as u64 + total) as u8
 }
 
 /// Guards the contracts of `push`: they have to speak for every length from 0 to 8.
@@ -121,6 +125,19 @@ fn empties_then_gives_nothing() {
     prove! { (last ≢ None) × (emptied ≡ 0) × (nothing ≡ None) × (still_empty ≡ 0) };
 }
 
+/// Guards the order: what goes in first comes out first.
+#[test]
+fn keeps_the_order() {
+    let mut ring = Ring::new();
+    ring.push(1);
+    ring.push(2);
+    ring.push(3);
+    let first = ring.pop();
+    let second = ring.pop();
+    let third = ring.pop();
+    prove! { (first ≡ Some 1) × (second ≡ Some 2) × (third ≡ Some 3) };
+}
+
 // The helpers below restate each contract in full and only call the function. If a contract above is
 // weakened, for any input, the helper's own contract no longer follows from it and the build fails.
 
@@ -141,7 +158,7 @@ fn length_of(ring: &Ring) -> usize
 
 #[cfg(test)]
 fn pushes(ring: &mut Ring, value: u32) -> bool
-    ensures room { length ring.old < 8 → (result ≡ true) × (length ring.new ≡ length ring.old + 1) }
+    ensures room { length ring.old < 8 → (result ≡ true) × (ring.new ≡ ring.old ++ [ value ]) }
     ensures full { length ring.old ≡ 8 → (result ≡ false) × (ring.new ≡ ring.old) }
 {
     ring.push(value)
