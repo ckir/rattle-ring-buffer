@@ -128,9 +128,11 @@ ask. Do not weaken `push`'s contract.
 ### `main` (Claude's call)
 
 `main` shows the order, which the first project could not: push 5, 6 and 7, pop once, and exit with the
-value popped plus the length plus the total of `sum`: `result ≡ 17` (5 + 2 + 10). If the automatic tactic
-does not close `main` with the popped value in it, keep `result ≡ 12` and show the order in a proved
-`#[test]` instead. Either way the README states the exit status that is checked.
+value popped plus the length plus the total of `sum`: `result ≡ 17` (5 + 2 + 10). Measured in the probe
+without `sum`: a `main` returning the popped value plus the length proves automatically once `push`
+states its contents, and does not while that clause is cut. If adding `sum` back stops it closing, keep
+`result ≡ 12` and show the order in a proved `#[test]` instead. Either way the README states the exit
+status that is checked.
 
 ### The helpers and tests at the end of `src/main.rt` (Claude's call)
 
@@ -147,16 +149,19 @@ A new `proofs/Examples.antt` holds worked examples proved by `refl`, each a spec
 - `walk` of any slots with length 0 `≡ []`
 - `sum [1, 2, 3, 4, 0, 0, 0, 0] ≡ 10`, and `sum [] ≡ 0`
 
-It is wired in from `proofs/Lib.antt` the way `rattle/tests/programs/set/app/proofs/Lib.antt` wires in
-its `Guarantee` (a `mod` line). If `refl` does not compute through `% 8` or `get_or`, use the smallest
-tactic that does and say which in the file.
+It is wired in by a line `pub mod Examples` in `proofs/Lib.antt` and imports the specs with
+`from Rattle.ring.specs use walk, sum`. Measured in the probe: the wrapping example checks by `refl`,
+and with one value changed the build fails with an error naming `proofs/Examples.antt`.
 
 ### `proofs/Guarantee.antt`
 
 States what the build claims for `main` and holds by `refl`, after
 `rattle/tests/programs/set/app/proofs/Guarantee.antt:14-22`: no IO, the exit status, `may_panic = false`,
-`total = some usual_assumptions`, `detaches = false`, `limit = none`. It stops compiling if `main` loses a
-mark or a clause. The text check `totality_problems` in `tools/break_it.py` stays as the earlier, clearer
+`total = some usual_assumptions`, `detaches = false`, `limit = none`. It is wired in by a line
+`mod Guarantee` in `proofs/Lib.antt`. It stops compiling if `main` loses a mark or a clause. Measured in
+the probe: with the status changed the build fails with
+`error: computed as far as they go, the two types differ ...` followed by a line
+` --> proofs/Guarantee.antt:LINE:COL`. The text check `totality_problems` in `tools/break_it.py` stays as the earlier, clearer
 message; the per-function entries stay as the guard for the other functions.
 
 ### The break-it check
@@ -200,8 +205,10 @@ message; the per-function entries stay as the guard for the other functions.
 
 1. Tag `36b530a` as `lengths-only` and push the tag.
 2. The model and the contracts, with `push`'s `room` clause cut to `result ≡ true` for the moment, so the
-   build passes and everything automatic is seen to be automatic. `main`, helpers and tests updated.
-3. The lemma and the goal's answer; restore `push`'s full clause. Build passes.
+   build passes and everything automatic is seen to be automatic. `main` and the tests stay as they are
+   (they speak only of lengths); the helpers are rewritten except `pushes`' `room` clause.
+3. The lemma and the goal's answer; restore `push`'s full clause, in `pushes` too. Then the new `main`
+   and the test of order, which both need that clause. Build passes.
 4. `proofs/Examples.antt` and `proofs/Guarantee.antt`.
 5. The break-it check: entries per file, the spec entries, the rewritten contract entries, the flipped
    known limits, the Guarantee entry; its unit tests.
@@ -218,6 +225,12 @@ step 3 follows before anything is called done.
 - The expected goal name of every entry, by measurement.
 - The exact text of `proofs/Examples.antt` and `proofs/Guarantee.antt`, checked against the generated
   names the compiler prints.
+
+## Review record
+
+Folded from Claude's own pass, each measured in the probe: `main` and the test of order cannot move
+before `push` states its contents (order of work, steps 2 and 3); how the two new proof files are wired
+in; the text of the error when a proof file fails.
 
 ## Stand-downs
 
