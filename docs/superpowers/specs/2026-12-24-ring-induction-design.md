@@ -20,7 +20,9 @@ with their reasons.
 2. `bazel build //:ring` passes, and fails if the recursive call is taken out of either inductive
    lemma, or if either lemma is taken out of the rule set that uses it.
 3. Every handwritten proof has an explanation the owner has read: what it claims, why the claim is
-   needed, and what each line does. A proof counts as done when the owner says they follow it.
+   needed, and what each line does. A proof counts as done when the owner has said back, in a
+   sentence or two of their own, what it claims and how its two cases work (my call; agy's panel
+   found "says they follow it" too weak a test of the anti-goal below).
 4. Everything the second version checked is still checked: the helpers that restate contracts, the
    proved tests, the worked examples, the claim about `main`, and the break-it check with its tests.
 5. The README says what is proved by hand and why 16 needs it when 8 did not.
@@ -88,7 +90,9 @@ owner is not asked to produce proof text.
 
 `src/main.rt` changes only in its numbers: `[u32; 16]`, `[0; 16]`, `% 16`, `== 16`, the invariant
 `head < 16 × len ≤ 16`, and `16` in the clauses `bounded`, `fits`, `room` and `full`, in the
-function and in the helpers that restate it. `specs/Lib.antt`: `walk` steps by `% 16`. The contracts
+function and in the helpers that restate it; `held ≤ 16` in the test `contracts_are_restated`; and
+the comments that say "eight" or "8" of the buffer (lines 4, 97 and 170 today). `sum`, `total_of`
+and their `[u32; 8]` stay. `specs/Lib.antt`: `walk` steps by `% 16`. The contracts
 keep their shape:
 
 | Function | Promise |
@@ -124,8 +128,9 @@ Two small facts by cases, not by induction, for `pop`: when at least one value i
 value of the walk is the slot at `head` (`walk_first`), and the rest of it is the walk from the next
 slot with one fewer (`walk_rest`).
 
-Wiring: `walk_length` goes in the crate's rule set; `push` gets its own rule set with `walk_push`
-and the library's `elements`. For `pop`, the tactic did not find the proof from a rule set, so one
+Wiring, as built in scratch: `pub ruleset default_tactic = (auto, walk_length)` for the crate, and
+`pub ruleset impl-Ring-push-default_tactic = (auto, elements, walk_length, walk_push)` for `push`
+(a function's own rule set replaces the crate's, so `walk_length` is named in both). For `pop`, the tactic did not find the proof from a rule set, so one
 goal (`impl-Ring-pop-returns-clause-some`) is answered by hand in `proofs/Lib.antt`: it names the
 three fields, hands `walk_first` and `walk_rest` their arguments, and uses the library lemma
 `get_elem?-eq-get_or` (`antt/lib/native/src/List.antt:219`) to relate the two ways of reading a
@@ -136,8 +141,11 @@ like the lemmas.
 ### What guards the proofs
 
 - **Each inductive lemma is needed.** The break-it check gains entries on `proofs/Walk.antt` that
-  replace a recursive call by a bare `grind`; the build has to fail in that file. Entries on
-  `proofs/Lib.antt` take a lemma out of its rule set; the function's goal has to open. This needs
+  take out the recursive call and nothing else (`walk_push` keeps `elements, lengths`); the build
+  has to fail in that file with the tactic's "found no proof" at the changed lemma, not with any
+  error. Three entries on `proofs/Lib.antt`: `walk_length` out of the crate's rule set (a goal of
+  `len` has to open), `walk_length` out of `push`'s (goals of `push`), `walk_push` out of `push`'s
+  (the goal `room`). All five were measured in scratch on 2026-12-24 and fail as said. This needs
   the check to accept `proofs/` files as entry targets, which it does not yet (it knows
   `src/main.rt` and `specs/Lib.antt`); the recovery command in its docstring and the accepted
   boundary on untried proof changes are updated to match.
@@ -153,13 +161,16 @@ like the lemmas.
 
 ### Documents
 
-- `README.md`: 16 slots; a section "The proofs written by hand" naming the loop invariant of `sum`
+- `README.md`: 16 slots wherever it says 8 or eighth of the buffer (the invariant, `push`, `len`,
+  the walk, the tests, "What is not proved"); the paragraph that says no lemma is needed; the number
+  of break-it entries; the list of files; a section "The proofs written by hand" naming the loop invariant of `sum`
   and the lemmas, each with one or two plain sentences; why 16 needs them when 8 did not; the tag of
   the second version beside `lengths-only`.
 - `docs/proofs-explained.md` (new): the line-by-line explanation of each handwritten proof, written
   for a reader new to Rattle, including what induction means here: prove it for a walk of nothing,
   then for one more value assuming it for one fewer.
-- `docs/accepted-boundaries.md`: the capacity entry now says the lemmas exist and at which capacity
+- `docs/accepted-boundaries.md`: "at most 8 values" in the entry on what callers learn becomes 16;
+  the capacity entry now says the lemmas exist and at which capacity
   the tactic stops trying every case; the helpers' note; what the check tries in `proofs/`.
 - The second design gets a line pointing here.
 
@@ -170,6 +181,11 @@ like the lemmas.
   `walk_push` are.
 - The four helper clauses that no entry reads, and the definitions checked by examples, stay as
   recorded in `docs/accepted-boundaries.md`.
+
+- The need for induction at 16 rests on the automatic tactic trying every case only up to 8
+  (`antt/crates/antt-tactics/src/grind/returns.rs:38`, `FEW = [8, 256]`) at Rattle `3237c1496`. A
+  later Rattle that tries more would make the lemmas unneeded; the break-it entries above would then
+  report it, which is the intended alarm.
 
 ## Order of work
 
@@ -203,3 +219,10 @@ next step, and the readings are collected before step 8.
   capacity above 256 in a second package; second turn, pointed at the scratch build, agreed on 16,
   in place with a tag, `% 16` kept. Its lemma for `pop` (`walk_cons`) did not build as written and
   did not close the goal once corrected; the facts above replace it.
+- agy, panel round 1 (`.clavity/scratch/ring-induction-panel/agy-r1.md`), nine findings, each
+  measured before folding. Folded: the rule sets written out in full and three rule-set entries
+  (its doubt that removing `walk_length` from one set would show was measured: each removal opens
+  goals); the recursive-call entries keep the other lemmas and must fail at the changed lemma; the
+  lists of places that say 8 in the code, the README and the boundaries; the reliance on the
+  tactic's limit; a stronger test of goal 3. The order of `walk_push`'s parameters as written here
+  (`head n value`) was built and passes.
