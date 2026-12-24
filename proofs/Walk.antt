@@ -1,0 +1,12 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use List, length, refl, ℕ, ◌%◌, ◌+◌, ◌≡◌
+from Rattle.ring.specs use walk
+
+-- Facts about `walk` that the build cannot find by itself once the buffer has sixteen slots.
+-- Each is explained line by line in docs/proofs-explained.md.
+
+-- A walk of `n` slots gives `n` values. By induction on `n`: a walk of nothing is empty, and a walk of
+-- one more value is one value followed by a walk of `m` from the next slot, which has `m` values.
+pub walk_length : (slots : List ℕ) (head n : ℕ) → length (walk slots head n) ≡ n
+walk_length slots head zero = refl
+walk_length slots head (suc m) = grind (walk_length slots ((head + 1) % 16) m)
