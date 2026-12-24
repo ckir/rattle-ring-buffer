@@ -1,0 +1,9 @@
+"""A verified ring buffer, built against a local checkout of Rattle."""
+
+module(name = "rattle_ring_buffer")
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle-src/rattle",
+)
