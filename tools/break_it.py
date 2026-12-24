@@ -338,7 +338,7 @@ def run(root, bugs, build, print_to=sys.stdout):
     for name, old, new, _, file in bugs:
         if old == new or good[file].count(old) != 1:
             sys.exit(f"break_it: the text for '{name}' is not in {file} exactly once; update tools/break_it.py")
-    wrong = 0
+    wrong, interrupted = 0, False
     release()
     try:
         for name, old, new, expected, file in bugs:
@@ -354,20 +354,21 @@ def run(root, bugs, build, print_to=sys.stdout):
                 for line in [] if as_expected else details(output):
                     print(f"    {line}", file=print_to, flush=True)
     finally:
-        restarted = restore(root, good)
-        noted = False
-        while True:  # a signal can raise inside release() itself
-            try:
-                noted = release() or noted
-                break
-            except KeyboardInterrupt:
-                noted = True
-        interrupted = restarted or noted
-        # Every file is whole again here. The rebuild can be interrupted again.
         try:
+            interrupted = restore(root, good)
+            while True:  # a signal can raise inside release() itself
+                try:
+                    interrupted = release() or interrupted
+                    break
+                except KeyboardInterrupt:
+                    interrupted = True
+            # Every file is whole again here. The rebuild can be interrupted again.
             code, _ = build()
         except KeyboardInterrupt:
+            # A signal in the build, or at any statement above. stop() holds later signals when it
+            # raises, so nothing stops this restore.
             code = None
+            restore(root, good)
         if code != 0:
             restored = " and ".join(good) + (" is" if len(good) == 1 else " are")
             print(f"break_it: {restored} restored, but the unchanged program was not built again"

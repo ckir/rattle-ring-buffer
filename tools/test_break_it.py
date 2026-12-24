@@ -380,6 +380,29 @@ class Run(unittest.TestCase):
                 self.assertEqual(self.spec.read_text(), self.SPEC)
                 self.assertEqual(self.seen[-1], self.GOOD)
 
+    def test_a_signal_anywhere_in_the_clean_up_is_reported(self):
+        # Stands for a signal at any statement of the clean-up that is outside restore() and release().
+        real, calls = break_it.restore, []
+
+        def interrupted_once(root, good):
+            calls.append(1)
+            if len(calls) == 1:
+                raise KeyboardInterrupt
+            return real(root, good)
+
+        def build(text):
+            if len(self.seen) == 1:
+                self.spec.write_text("left changed\n")   # as if an earlier restore had been skipped
+            return self.honest(text)
+
+        errors = io.StringIO()
+        with mock.patch.object(break_it, "restore", interrupted_once), contextlib.redirect_stderr(errors):
+            wrong, rebuilt = break_it.run(self.root, self.WITH_SPEC, self.build(build), print_to=None)
+        self.assertFalse(rebuilt)
+        self.assertIn("was not built again", errors.getvalue())
+        self.assertEqual(self.spec.read_text(), self.SPEC)
+        self.assertEqual(self.source.read_text(), self.GOOD)
+
     def test_a_signal_while_letting_go_still_builds_again(self):
         # stop() can raise inside release(), between its two statements.
         real, calls = break_it.release, []
@@ -596,7 +619,9 @@ class WholeScript(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, "no entry ever changed the spec")
             time.sleep(0.01)
         self.assertEqual(self.changed(), ["specs/Lib.antt"])
-        time.sleep(0.2)   # lets the stand-in write its log line
+        while self.builds()[-1:] != ["changed"]:   # the stand-in writes its log line after that file
+            self.assertLess(time.monotonic(), deadline, "the build of the changed spec was never logged")
+            time.sleep(0.01)
         (self.root / "hang_on").unlink()
         process.send_signal(signal.SIGTERM)
         _, errors = process.communicate(timeout=15)
