@@ -1,6 +1,17 @@
 # Second project: a ring buffer whose contracts know its contents
 
-Date: 2026-12-24. Status: draft, waiting for the owner's approval.
+Date: 2026-12-24. Status: approved by the owner, then changed by one ruling during the build (below).
+
+## Ruling during the build: no handwritten lemma
+
+Building it showed that `push`'s goal needs no lemma. A rule set for `push` holding the library's facts
+about lists, `(auto, elements)`, closes it; a lemma `walk_push` also proved with one tactic call and no
+induction. The cause is the capacity: the tactic tries every length up to 8. The owner ruled: no lemma
+in this project, and the proof by induction moves to a later project.
+
+So these parts below no longer hold: the sentence of the intent about one proof by induction; goal 4;
+the section "The one handwritten proof" and `proofs/Walk.antt`; the lemma in step 3 of the order of
+work and the owner's reading of it; the two-session limit. Everything else stands.
 
 ## Intent
 
