@@ -3,13 +3,13 @@ from RattleGenerated.Prelude use List, [], refl, ℕ, ◌∷◌, ◌≡◌
 
 -- Worked examples of the specs. If a spec is changed so that one of these is no longer true, the build fails here.
 
--- A walk that starts at slot 6 goes on at slot 0.
-walk_wraps : walk (10 ∷ 11 ∷ 12 ∷ 13 ∷ 14 ∷ 15 ∷ 16 ∷ 17 ∷ []) 6 3 ≡ 16 ∷ 17 ∷ 10 ∷ []
+-- A walk that starts at slot 14 goes on at slot 0.
+walk_wraps : walk (10 ∷ 11 ∷ 12 ∷ 13 ∷ 14 ∷ 15 ∷ 16 ∷ 17 ∷ 18 ∷ 19 ∷ 20 ∷ 21 ∷ 22 ∷ 23 ∷ 24 ∷ 25 ∷ []) 14 3 ≡ 24 ∷ 25 ∷ 10 ∷ []
 walk_wraps = refl
 
--- A walk of all eight slots from slot 0 is the slots.
-walk_of_all : walk (10 ∷ 11 ∷ 12 ∷ 13 ∷ 14 ∷ 15 ∷ 16 ∷ 17 ∷ []) 0 8
-    ≡ 10 ∷ 11 ∷ 12 ∷ 13 ∷ 14 ∷ 15 ∷ 16 ∷ 17 ∷ []
+-- A walk of all sixteen slots from slot 0 is the slots.
+walk_of_all : walk (10 ∷ 11 ∷ 12 ∷ 13 ∷ 14 ∷ 15 ∷ 16 ∷ 17 ∷ 18 ∷ 19 ∷ 20 ∷ 21 ∷ 22 ∷ 23 ∷ 24 ∷ 25 ∷ []) 0 16
+    ≡ 10 ∷ 11 ∷ 12 ∷ 13 ∷ 14 ∷ 15 ∷ 16 ∷ 17 ∷ 18 ∷ 19 ∷ 20 ∷ 21 ∷ 22 ∷ 23 ∷ 24 ∷ 25 ∷ []
 walk_of_all = refl
 
 -- A walk of length 0 is empty, whatever the slots hold and wherever it starts.
