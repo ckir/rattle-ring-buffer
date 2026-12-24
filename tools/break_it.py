@@ -15,10 +15,13 @@ There are three kinds of change:
   then be out of date.
 
 A build that fails for another reason, such as a syntax error, is reported as
-WRONG REASON and fails the check. Before anything is changed, the check also
-requires src/main.rt to have the line `#![total]` and none of the ways to opt
-a function out of it. Without that line the entry "len never returns" is
-accepted, so the check fails then too.
+WRONG REASON and fails the check.
+
+Every function has an entry that makes it never return, or panic. Those are
+refused only while the function is total, so they are what guards the line
+`#![total]` and catches a function that is opted out of it, however that is
+written. Before anything is changed, the check also looks for the line and for
+the usual ways to opt out, only to say so sooner and more clearly.
 
 src/main.rt is restored and the unchanged program is built again at the end,
 also on Ctrl-C, SIGTERM or SIGHUP, so bazel-bin/ring is not left built from a
@@ -74,7 +77,15 @@ BUGS = [
     ("main with one push removed", "    ring.push(7);\n", "", ("main", "returns")),
     ("main without its pop", "    ring.pop();\n    let held", "    let held", ("main", "returns")),
     ("main sums other items", "sum(&[1, 2, 3, 4, 0, 0, 0, 0])", "sum(&[1, 2, 3, 5, 0, 0, 0, 0])", ("main", "returns")),
+    ("new never returns", "        Ring { slots: [0; 8], head: 0, len: 0 }", "        loop {}",
+     ("impl-Ring-new", "loop-smaller")),
     ("len never returns", "        self.len\n    }", "        loop {}\n    }", ("impl-Ring-len", "loop-smaller")),
+    ("push never returns", "        self.len += 1;\n        true", "        self.len += 1;\n        loop {}",
+     ("impl-Ring-push", "loop-smaller")),
+    ("pop never returns", "        Some(value)", "        loop {}", ("impl-Ring-pop", "loop-smaller")),
+    ("sum may panic", "    total\n}", "    if total > 0 {\n        panic!();\n    }\n    total\n}",
+     ("sum", "panic!abort-allowed")),
+    ("main never returns", "    (held as u64 + total) as u8", "    loop {}", ("main", "loop-smaller")),
     ("push on a full buffer drops a value", "            return false;\n",
      "            self.len = 7;\n            return false;\n", ("impl-Ring-push", "clause-full")),
     ("contract: new may start at any length", "ensures { result ≡ 0 }\n    {\n        Ring { slots",
@@ -119,7 +130,8 @@ def build():
 OPEN_GOALS = re.compile(r"error: `([^`]+)` has goals that (?:its tactic doesn't prove|proofs/ doesn't answer)$")
 GOAL = re.compile(r"\s+goal (\S+), line \d+ :")
 SNIPPET = re.compile(r"\d+ \|")
-OPT_OUTS = ("#[partial]", "total_if", "panics_only_if", "#[unconfined]", "#![total(")
+OPT_OUTS = ("#[partial]", "total_if", "panics_only_if", "#[unconfined]", "#![total(", "spec{")
+COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 
 
 def open_goals(output):
@@ -144,8 +156,12 @@ def open_goals(output):
 
 
 def totality_problems(text):
-    """What in a source text stops every function from being total. Comments don't count."""
-    lines = [line.split("//")[0].strip() for line in text.splitlines()]
+    """What in a source text stops every function from being total, as far as reading it can tell.
+
+    Comments don't count, and spaces inside a mark don't hide it. This is a
+    convenience: the entries that make each function never return are the guard.
+    """
+    lines = ["".join(line.split()) for line in COMMENT.sub("", text).splitlines()]
     problems = [] if "#![total]" in lines else ["it has no line `#![total]`"]
     return problems + [f"it uses `{word}`" for word in OPT_OUTS if any(word in line for line in lines)]
 

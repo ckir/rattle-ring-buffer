@@ -63,17 +63,18 @@ bazel run //:ring.tests.dev   # the same for the test functions
 
 `python3 tools/break_it.py` puts one wrong change at a time into `src/main.rt` and builds.
 
-- Twenty-two are bugs in the code. The contracts have to refuse each, with an open goal listed under
-  the function it breaks and named after the clause it breaks.
+- Twenty-seven are bugs in the code. The contracts have to refuse each, with an open goal listed
+  under the function it breaks and named after the clause it breaks. Six of them make a function
+  never return, or panic, one for each function.
 - Ten are weakened contracts. The helpers that restate the contracts have to refuse each, or `main`
   where it relies on the contract itself.
 - Six are examples of "What is not proved". The build accepts them, and the check fails if that ever
   changes, so this README can't drift from the contracts unnoticed.
 
-A build that fails for another reason, such as a syntax error, does not count as a refusal. The check
-also requires the line `#![total]` and none of the ways to opt a function out of it; without that line
-the bug "len never returns" is accepted, which fails the check as well. The source file is restored
-and the unchanged program is built again at the end, also if the check is interrupted.
+A build that fails for another reason, such as a syntax error, does not count as a refusal. The six
+bugs that stop a function from returning are refused only while that function is total, so they guard
+the line `#![total]` and catch a function that is opted out of it. The source file is restored and
+the unchanged program is built again at the end, also if the check is interrupted.
 
 `python3 tools/test_break_it.py` tests the check itself in a few seconds, without a compiler: how it
 reads the compiler's output (against a real refusal kept in `tools/real_refusal.txt`), how it judges

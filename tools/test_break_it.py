@@ -146,7 +146,29 @@ class Totality(unittest.TestCase):
                 self.assertEqual(break_it.totality_problems(self.GOOD + text), [f"it uses `{word}`"], text)
 
     def test_a_comment_that_names_one_does_not_count(self):
-        self.assertEqual(break_it.totality_problems(self.GOOD + "// no #[partial] here\n/// nor total_if\n"), [])
+        for comment in ("// no #[partial] here\n/// nor total_if\n", "/* total_if is not needed */\n",
+                        "/*\n#[unconfined]\n*/\n", "fn a() {} /* spec { x } */ // #[partial]\n"):
+            self.assertEqual(break_it.totality_problems(self.GOOD + comment), [], comment)
+
+    def test_a_crate_mark_inside_a_block_comment_does_not_count(self):
+        self.assertEqual(break_it.totality_problems("/*\n#![total]\n*/\nfn a() {}\n"), ["it has no line `#![total]`"])
+
+    def test_spaces_inside_a_mark_do_not_hide_it(self):
+        self.assertEqual(break_it.totality_problems(self.GOOD + "#[ partial ]\nfn b() {}\n"), ["it uses `#[partial]`"])
+        self.assertEqual(break_it.totality_problems(self.GOOD + "# [unconfined]\nfn b() {}\n"), ["it uses `#[unconfined]`"])
+        self.assertEqual(break_it.totality_problems("#! [ total ]\nfn a() {}\n"), [])
+        self.assertEqual(break_it.totality_problems("#![total (derives)]\nfn a() {}\n"),
+                         ["it has no line `#![total]`", "it uses `#![total(`"])
+
+    def test_a_spec_clause_is_found_and_the_specs_module_is_not(self):
+        text = self.GOOD + "fn b()\n    spec { λ run. partial (λ _. any_effects) requires run ensures }\n{}\n"
+        self.assertEqual(break_it.totality_problems(text), ["it uses `spec{`"])
+        self.assertEqual(break_it.totality_problems(self.GOOD + "    ensures { result ≡ specs.sum items.now }\n"), [])
+
+    def test_every_function_of_the_program_has_an_entry_that_stops_it_being_total(self):
+        guarded = {expected[0] for name, _, _, expected in break_it.BUGS
+                   if expected and expected[1] in ("loop-smaller", "panic!abort-allowed")}
+        self.assertEqual(guarded, {"impl-Ring-new", "impl-Ring-len", "impl-Ring-push", "impl-Ring-pop", "sum", "main"})
 
 
 class Run(unittest.TestCase):
