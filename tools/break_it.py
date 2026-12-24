@@ -28,11 +28,13 @@ returns is guarded by `main`, which is total and calls it. Before
 anything is changed, the check also looks for the line and for the usual ways
 to opt out, only to say so sooner and more clearly.
 
-src/main.rt is restored and the unchanged program is built again at the end,
-also on Ctrl-C, SIGTERM or SIGHUP, so bazel-bin/ring is not left built from a
-bug. If that last build fails or is interrupted too, the check says so and
-exits with a failure. Nothing can clean up on SIGKILL or a power cut: then run
-`git checkout -- src/main.rt` and build again.
+An entry may name another file to change, such as specs/Lib.antt. Each changed
+file is put back before the next entry is tried, and the unchanged program is
+built again at the end, also on Ctrl-C, SIGTERM or SIGHUP, so bazel-bin/ring
+is not left built from a bug. If that last build fails or is interrupted too,
+the check says so and exits with a failure. Nothing can clean up on SIGKILL or
+a power cut: then run `git checkout -- src/main.rt specs/Lib.antt` and build
+again.
 
 Run it from anywhere: python3 tools/break_it.py
 Its own logic is tested by tools/test_break_it.py.
@@ -139,6 +141,17 @@ def build():
     return done.returncode, done.stdout + done.stderr
 
 
+ERROR = re.compile(r"error:")
+FILE = "file"
+MAIN_RT = "src/main.rt"
+
+
+def parts(bug):
+    """An entry as (name, old, new, expected, file). The file is src/main.rt unless the entry names one."""
+    name, old, new, expected, *file = bug
+    return name, old, new, expected, file[0] if file else MAIN_RT
+
+
 OPEN_GOALS = re.compile(r"error: `([^`]+)` has goals that (?:its tactic doesn't prove|proofs/ doesn't answer)$")
 GOAL = re.compile(r"\s+goal (\S+), line \d+ :")
 SNIPPET = re.compile(r"\d+ \|")
@@ -167,6 +180,30 @@ def open_goals(output):
     return goals
 
 
+def proof_file_fails(output, file):
+    """Whether the build reports an error placed in this file: an `error:` line with the file's `-->` line next.
+
+    The file's name anywhere else in the output does not count, and the words of the error are not read.
+    """
+    lines = output.splitlines()
+    for error, place in zip(lines, lines[1:]):
+        if ERROR.match(error) and re.match(rf"\s*--> (?:\S+/)?{re.escape(file)}:\d", place):
+            return True
+    return False
+
+
+def details(output):
+    """The lines of a build's output that say why it failed: errors, their places and open goals.
+
+    Without any `error:` line (the build tool itself failed), its last five lines that are not empty.
+    """
+    lines, kept = output.splitlines(), []
+    for before, line in zip([""] + lines, lines):
+        if ERROR.match(line) or GOAL.match(line) or (ERROR.match(before) and line.lstrip().startswith("--> ")):
+            kept.append(line)
+    return kept or [line for line in lines if line.strip()][-5:]
+
+
 def totality_problems(text):
     """What in a source text stops every function from being total, as far as reading it can tell.
 
@@ -185,6 +222,8 @@ def verdict(code, output, expected):
     if code == 0:
         return "ACCEPTED", False
     function, goal = expected
+    if function == FILE:
+        return ("REFUSED", True) if proof_file_fails(output, goal) else ("WRONG REASON", False)
     named = open_goals(output).get(function, [])
     has_goal = any(name == goal or name.endswith("-" + goal) for name in named)
     return ("REFUSED", True) if has_goal else ("WRONG REASON", False)
@@ -194,32 +233,49 @@ def stop(signum, frame):
     raise KeyboardInterrupt
 
 
-def run(source, bugs, build, print_to=sys.stdout):
-    """Tries each bug on `source`. Returns (how many were not as expected, whether the final build passed)."""
-    good = source.read_text()
-    for name, old, new, _ in bugs:
-        if old == new or good.count(old) != 1:
-            sys.exit(f"break_it: the text for '{name}' is not in {source.name} exactly once; update tools/break_it.py")
+def write_whole(path, text):
+    """Writes a file with the signals held off, so that nothing stops the write half way."""
+    handlers = {signum: signal.signal(signum, signal.SIG_IGN) for signum in SIGNALS}
+    try:
+        path.write_text(text)
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+
+
+def run(root, bugs, build, print_to=sys.stdout):
+    """Tries each bug on its file under `root`. Returns (how many were not as expected, whether the final build passed).
+
+    Each changed file is put back before the next bug is tried, also when the build is interrupted.
+    """
+    bugs = [parts(bug) for bug in bugs]
+    good = {file: (root / file).read_text() for file in sorted({bug[4] for bug in bugs})}
+    for name, old, new, _, file in bugs:
+        if old == new or good[file].count(old) != 1:
+            sys.exit(f"break_it: the text for '{name}' is not in {file} exactly once; update tools/break_it.py")
     wrong = 0
     try:
-        for name, old, new, expected in bugs:
-            source.write_text(good.replace(old, new))
-            label, as_expected = verdict(*build(), expected)
+        for name, old, new, expected, file in bugs:
+            try:
+                (root / file).write_text(good[file].replace(old, new))
+                code, output = build()
+            finally:
+                write_whole(root / file, good[file])
+            label, as_expected = verdict(code, output, expected)
             wrong += not as_expected
             if print_to:
                 print(f"{label:<12} {'' if as_expected else '(UNEXPECTED) '}{name}", file=print_to, flush=True)
+                for line in [] if as_expected else details(output):
+                    print(f"    {line}", file=print_to, flush=True)
     finally:
-        # Nothing may stop the restore half way. The rebuild can be interrupted again.
-        handlers = {signum: signal.signal(signum, signal.SIG_IGN) for signum in SIGNALS}
-        source.write_text(good)
-        for signum, handler in handlers.items():
-            signal.signal(signum, handler)
+        # Every file is whole again here. The rebuild can be interrupted again.
         try:
             code, _ = build()
         except KeyboardInterrupt:
             code = None
         if code != 0:
-            print(f"break_it: {source.name} is restored, but the unchanged program was not built again"
+            restored = " and ".join(good) + (" is" if len(good) == 1 else " are")
+            print(f"break_it: {restored} restored, but the unchanged program was not built again"
                   " (the build was interrupted or failed); run `bazel build //:ring`", file=sys.stderr, flush=True)
     return wrong, code == 0
 
@@ -230,10 +286,10 @@ def main():
     problems = totality_problems(SOURCE.read_text())
     if problems:
         sys.exit(f"break_it: src/main.rt is not total throughout: {'; '.join(problems)}")
-    wrong, rebuilt = run(SOURCE, BUGS, build)
+    wrong, rebuilt = run(ROOT, BUGS, build)
     if not rebuilt:
         sys.exit(1)
-    print(f"{len(BUGS) - wrong} of {len(BUGS)} as expected; src/main.rt restored and built again")
+    print(f"{len(BUGS) - wrong} of {len(BUGS)} as expected; every changed file restored, and the program built again")
     sys.exit(1 if wrong else 0)
 
 

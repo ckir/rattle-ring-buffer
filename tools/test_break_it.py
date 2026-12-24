@@ -38,6 +38,7 @@ TWO_FUNCTIONS = "\n".join([
 
 
 REAL_REFUSAL = (pathlib.Path(__file__).resolve().parent / "real_refusal.txt").read_text()
+PROOF_FILE_REFUSAL = (pathlib.Path(__file__).resolve().parent / "proof_file_refusal.txt").read_text()
 
 
 class RealOutput(unittest.TestCase):
@@ -50,6 +51,52 @@ class RealOutput(unittest.TestCase):
         self.assertEqual(break_it.verdict(1, REAL_REFUSAL, ("impl-Ring-push", "clause-full")), ("REFUSED", True))
         self.assertEqual(break_it.verdict(1, REAL_REFUSAL, ("impl-Ring-push", "clause-room")), ("WRONG REASON", False))
         self.assertEqual(break_it.verdict(1, REAL_REFUSAL, ("impl-Ring-pop", "clause-full")), ("WRONG REASON", False))
+
+
+class ProofFile(unittest.TestCase):
+    """tools/proof_file_refusal.txt is what a build printed with the status in proofs/Guarantee.antt changed."""
+
+    GUARANTEE = ("file", "proofs/Guarantee.antt")
+
+    def test_the_real_failure_counts_for_its_file_only(self):
+        self.assertEqual(break_it.verdict(1, PROOF_FILE_REFUSAL, self.GUARANTEE), ("REFUSED", True))
+        self.assertEqual(break_it.verdict(1, PROOF_FILE_REFUSAL, ("file", "proofs/Examples.antt")), ("WRONG REASON", False))
+        self.assertEqual(break_it.verdict(1, PROOF_FILE_REFUSAL, ("main", "returns")), ("WRONG REASON", False))
+
+    def test_a_path_in_front_of_the_file_is_allowed_and_a_longer_name_is_not(self):
+        self.assertTrue(break_it.proof_file_fails("error: x\n  --> /a/b/proofs/Guarantee.antt:3:1", "proofs/Guarantee.antt"))
+        self.assertTrue(break_it.proof_file_fails("error: x\n --> proofs/Guarantee.antt:3:1", "proofs/Guarantee.antt"))
+        self.assertFalse(break_it.proof_file_fails("error: x\n  --> old_proofs/Guarantee.antt:3:1", "proofs/Guarantee.antt"))
+        self.assertFalse(break_it.proof_file_fails("error: x\n  --> proofs/Guarantee.antt.bak:3:1", "proofs/Guarantee.antt"))
+
+    def test_the_bare_name_elsewhere_does_not_count(self):
+        for output in ("ERROR: checking proofs/Guarantee.antt:1:1 failed",
+                       "error: x\n      see proofs/Guarantee.antt:3:1",
+                       "note\n  --> proofs/Guarantee.antt:3:1",
+                       "error: x\n  --> src/main.rt:3:1\n  --> proofs/Guarantee.antt:3:1",
+                       REAL_REFUSAL):
+            self.assertEqual(break_it.verdict(1, output, self.GUARANTEE), ("WRONG REASON", False), output[:40])
+
+    def test_a_build_that_passes_is_accepted(self):
+        self.assertEqual(break_it.verdict(0, PROOF_FILE_REFUSAL, self.GUARANTEE), ("ACCEPTED", False))
+
+
+class Details(unittest.TestCase):
+    def test_errors_their_places_and_goals_are_kept(self):
+        self.assertEqual(break_it.details(TWO_FUNCTIONS), [
+            PUSH_ERROR, "  --> src/main.rt:40:5", "    goal returns-clause-room, line 46 : ⟦self.old < 8 → ..⟧",
+            MAIN_ERROR, "    goal returns, line 90 : ⟦result ≡ 12⟧"])
+
+    def test_a_proof_file_failure_keeps_its_place(self):
+        kept = break_it.details(PROOF_FILE_REFUSAL)
+        self.assertEqual(len(kept), 2)
+        self.assertTrue(kept[0].startswith("error: computed as far as they go"))
+        self.assertEqual(kept[1].strip(), "--> proofs/Guarantee.antt:19:13")
+
+    def test_without_an_error_line_the_last_lines_are_kept(self):
+        output = "\n".join(f"line {n}" for n in range(1, 9)) + "\n\n"
+        self.assertEqual(break_it.details(output), ["line 4", "line 5", "line 6", "line 7", "line 8"])
+        self.assertEqual(break_it.details(""), [])
 
 
 class OpenGoals(unittest.TestCase):
@@ -113,10 +160,9 @@ class Verdict(unittest.TestCase):
 
 class Table(unittest.TestCase):
     def test_every_bug_changes_the_source_exactly_once(self):
-        good = break_it.SOURCE.read_text()
-        for name, old, new, _ in break_it.BUGS:
+        for name, old, new, _, file in map(break_it.parts, break_it.BUGS):
             self.assertNotEqual(old, new, name)
-            self.assertEqual(good.count(old), 1, name)
+            self.assertEqual((break_it.ROOT / file).read_text().count(old), 1, name)
 
     def test_names_are_distinct_and_both_kinds_are_present(self):
         names = [bug[0] for bug in break_it.BUGS]
@@ -169,22 +215,30 @@ class Totality(unittest.TestCase):
         functions = {"impl-Ring-new", "impl-Ring-len", "impl-Ring-push", "impl-Ring-pop", "sum", "main"}
 
         def guarded(goal):
-            return {expected[0] for _, _, _, expected in break_it.BUGS if expected and expected[1] == goal}
+            return {bug[3][0] for bug in break_it.BUGS if bug[3] and bug[3][1] == goal}
         self.assertEqual(guarded("panic!abort-allowed"), functions)
         self.assertEqual(guarded("loop-smaller"), functions - {"sum"})
 
 
 class Run(unittest.TestCase):
-    """run() with a build that is faked, on a copy of a small source file."""
+    """run() with a build that is faked, on a small project of two files."""
 
     GOOD = "let a = 1;\nlet b = 2;\n"
+    SPEC = "sum [] = 0\n"
     BUGS = [("first", "a = 1", "a = 9", ("f", "returns")), ("limit", "b = 2", "b = 8", break_it.ACCEPT)]
+    WITH_SPEC = [("spec", "= 0", "= 1", ("file", "proofs/Examples.antt"), "specs/Lib.antt")] + BUGS
     REFUSAL = "error: `f` has goals that its tactic doesn't prove\n    goal returns, line 1 : x"
+    SPEC_REFUSAL = "error: they differ\n  --> proofs/Examples.antt:2:3"
 
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
-        self.source = pathlib.Path(self.folder.name) / "main.rt"
+        self.root = pathlib.Path(self.folder.name)
+        (self.root / "src").mkdir()
+        (self.root / "specs").mkdir()
+        self.source = self.root / "src" / "main.rt"
+        self.spec = self.root / "specs" / "Lib.antt"
         self.source.write_text(self.GOOD)
+        self.spec.write_text(self.SPEC)
         self.seen = []
 
     def tearDown(self):
@@ -193,51 +247,81 @@ class Run(unittest.TestCase):
     def build(self, answers):
         def fake():
             text = self.source.read_text()
-            self.seen.append(text)
-            return answers(text)
+            self.seen.append(text if self.spec.read_text() == self.SPEC else (text, self.spec.read_text()))
+            return answers(self.seen[-1])
         return fake
 
     def honest(self, text):
+        if isinstance(text, tuple):
+            return 1, self.SPEC_REFUSAL
         return (1, self.REFUSAL) if "a = 9" in text else (0, "")
 
     def test_all_as_expected(self):
-        wrong, rebuilt = break_it.run(self.source, self.BUGS, self.build(self.honest), print_to=None)
+        wrong, rebuilt = break_it.run(self.root, self.BUGS, self.build(self.honest), print_to=None)
         self.assertEqual((wrong, rebuilt), (0, True))
         self.assertEqual(self.seen, ["let a = 9;\nlet b = 2;\n", "let a = 1;\nlet b = 8;\n", self.GOOD])
         self.assertEqual(self.source.read_text(), self.GOOD)
 
+    def test_an_entry_on_another_file_changes_only_that_file_and_is_undone_before_the_next(self):
+        wrong, rebuilt = break_it.run(self.root, self.WITH_SPEC, self.build(self.honest), print_to=None)
+        self.assertEqual((wrong, rebuilt), (0, True))
+        self.assertEqual(self.seen, [(self.GOOD, "sum [] = 1\n"), "let a = 9;\nlet b = 2;\n",
+                                     "let a = 1;\nlet b = 8;\n", self.GOOD])
+        self.assertEqual(self.spec.read_text(), self.SPEC)
+
     def test_a_bug_that_is_accepted_is_counted(self):
-        wrong, rebuilt = break_it.run(self.source, self.BUGS, self.build(lambda text: (0, "")), print_to=None)
+        wrong, rebuilt = break_it.run(self.root, self.BUGS, self.build(lambda text: (0, "")), print_to=None)
         self.assertEqual((wrong, rebuilt), (1, True))
 
     def test_a_known_limit_that_is_refused_is_counted(self):
         def answers(text):
             return (0, "") if text == self.GOOD else (1, self.REFUSAL)
-        wrong, rebuilt = break_it.run(self.source, self.BUGS, self.build(answers), print_to=None)
+        wrong, rebuilt = break_it.run(self.root, self.BUGS, self.build(answers), print_to=None)
         self.assertEqual((wrong, rebuilt), (1, True))
 
     def test_the_last_build_is_of_the_unchanged_source_and_its_failure_is_reported(self):
         def answers(text):
             return (1, "broken") if text == self.GOOD else self.honest(text)
-        wrong, rebuilt = break_it.run(self.source, self.BUGS, self.build(answers), print_to=None)
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            wrong, rebuilt = break_it.run(self.root, self.WITH_SPEC, self.build(answers), print_to=None)
         self.assertEqual(self.seen[-1], self.GOOD)
         self.assertEqual((wrong, rebuilt), (0, False))
+        self.assertIn("specs/Lib.antt and src/main.rt are restored", errors.getvalue())
 
-    def test_an_interrupt_restores_the_source_and_builds_it_again(self):
-        def answers(text):
-            if "b = 8" in text:
-                raise KeyboardInterrupt
-            return self.honest(text)
-        with self.assertRaises(KeyboardInterrupt):
-            break_it.run(self.source, self.BUGS, self.build(answers), print_to=None)
-        self.assertEqual(self.source.read_text(), self.GOOD)
-        self.assertEqual(self.seen[-1], self.GOOD)
+    def test_an_interrupt_restores_every_file_and_builds_again(self):
+        for stop_at in ((self.GOOD, "sum [] = 1\n"), "let a = 1;\nlet b = 8;\n"):
+            def answers(text):
+                if text == stop_at:
+                    raise KeyboardInterrupt
+                return self.honest(text)
+            with self.assertRaises(KeyboardInterrupt):
+                break_it.run(self.root, self.WITH_SPEC, self.build(answers), print_to=None)
+            self.assertEqual(self.source.read_text(), self.GOOD)
+            self.assertEqual(self.spec.read_text(), self.SPEC)
+            self.assertEqual(self.seen[-1], self.GOOD)
 
     def test_a_bug_whose_text_is_missing_stops_before_anything_is_changed(self):
-        with self.assertRaises(SystemExit):
-            break_it.run(self.source, [("gone", "c = 3", "c = 4", break_it.ACCEPT)], self.build(self.honest), print_to=None)
-        self.assertEqual(self.seen, [])
-        self.assertEqual(self.source.read_text(), self.GOOD)
+        for gone in (("gone", "c = 3", "c = 4", break_it.ACCEPT),
+                     ("gone", "= 7", "= 8", break_it.ACCEPT, "specs/Lib.antt"),
+                     ("gone", "a = 1", "a = 2", break_it.ACCEPT, "specs/Lib.antt")):
+            with self.assertRaises(SystemExit) as stopped:
+                break_it.run(self.root, self.WITH_SPEC + [gone], self.build(self.honest), print_to=None)
+            self.assertIn(f"is not in {gone[4] if len(gone) > 4 else 'src/main.rt'} exactly once", stopped.exception.code)
+            self.assertEqual(self.seen, [])
+            self.assertEqual(self.source.read_text(), self.GOOD)
+
+    def test_an_unexpected_entry_prints_what_the_build_said(self):
+        printed = io.StringIO()
+        break_it.run(self.root, self.BUGS, self.build(lambda text: (0, "") if text == self.GOOD else (1, "error: other\n  --> src/main.rt:1:1\nmore")),
+                     print_to=printed)
+        self.assertIn("WRONG REASON (UNEXPECTED) first\n    error: other\n      --> src/main.rt:1:1\n", printed.getvalue())
+        self.assertNotIn("more", printed.getvalue())
+
+    def test_an_expected_entry_prints_one_line(self):
+        printed = io.StringIO()
+        break_it.run(self.root, self.BUGS, self.build(self.honest), print_to=printed)
+        self.assertEqual(printed.getvalue(), "REFUSED      first\nACCEPTED     limit\n")
 
 
 class Build(unittest.TestCase):
@@ -273,6 +357,7 @@ class Main(unittest.TestCase):
             printed = io.StringIO()
             with mock.patch.object(break_it, "run", return_value=result) as ran, \
                     mock.patch.object(break_it, "SOURCE", source), contextlib.redirect_stdout(printed):
+                self.ran = ran
                 with self.assertRaises(SystemExit) as exit_:
                     break_it.main()
         return exit_.exception.code, printed.getvalue(), ran.call_count
@@ -281,6 +366,7 @@ class Main(unittest.TestCase):
         code, printed, calls = self.status((0, True))
         self.assertEqual((code, calls), (0, 1))
         self.assertIn(f"{len(break_it.BUGS)} of {len(break_it.BUGS)} as expected", printed)
+        self.assertEqual(self.ran.call_args.args[0], break_it.ROOT)
 
     def test_an_unexpected_result_exits_with_1(self):
         code, printed, _ = self.status((2, True))
@@ -307,7 +393,7 @@ class Main(unittest.TestCase):
 FAKE_BAZEL = """#!{python}
 import pathlib, sys, time
 root = pathlib.Path({root!r})
-good = (root / "good.rt").read_text() == (root / "src" / "main.rt").read_text()
+good = all((root / "good" / file).read_text() == (root / file).read_text() for file in {files!r})
 hang = (root / "hang").exists()  # read before the log is written: the test removes it once it sees the line
 with open(root / "log", "a") as log:
     log.write("good\\n" if good else "changed\\n")
@@ -324,14 +410,17 @@ class WholeScript(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = pathlib.Path(folder.name).resolve()
-        for name in ("tools", "src", "bin", "empty"):
+        for name in ("tools", "bin", "empty"):
             (self.root / name).mkdir()
         shutil.copy(break_it.ROOT / "tools" / "break_it.py", self.root / "tools")
+        self.files = sorted({break_it.parts(bug)[4] for bug in break_it.BUGS})
+        for file in self.files:
+            for folder in (self.root, self.root / "good"):
+                (folder / file).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(break_it.ROOT / file, folder / file)
         self.good = break_it.SOURCE.read_text()
-        (self.root / "src" / "main.rt").write_text(self.good)
-        (self.root / "good.rt").write_text(self.good)
         bazel = self.root / "bin" / "bazel"
-        bazel.write_text(FAKE_BAZEL.format(python=sys.executable, root=str(self.root)))
+        bazel.write_text(FAKE_BAZEL.format(python=sys.executable, root=str(self.root), files=self.files))
         bazel.chmod(0o755)
 
     def start(self, path):
@@ -352,8 +441,8 @@ class WholeScript(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, f"build {count} never started")
             time.sleep(0.02)
 
-    def source(self):
-        return (self.root / "src" / "main.rt").read_text()
+    def changed(self):
+        return [file for file in self.files if (self.root / file).read_text() != (self.root / "good" / file).read_text()]
 
     def test_each_signal_restores_the_source_and_builds_it_again(self):
         for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
@@ -362,12 +451,12 @@ class WholeScript(unittest.TestCase):
                 (self.root / "hang").write_text("")
                 process = self.start("bin")
                 self.wait_for_builds(1)
-                self.assertNotEqual(self.source(), self.good)
+                self.assertNotEqual(self.changed(), [])
                 (self.root / "hang").unlink()
                 process.send_signal(signum)
                 _, errors = process.communicate(timeout=15)
                 self.assertEqual(process.returncode, 130)
-                self.assertEqual(self.source(), self.good)
+                self.assertEqual(self.changed(), [])
                 self.assertEqual(self.builds(), ["changed", "good"])
                 self.assertIn("break_it: interrupted", errors)
                 self.assertNotIn("was not built again", errors)
@@ -381,7 +470,7 @@ class WholeScript(unittest.TestCase):
         process.send_signal(signal.SIGTERM)
         _, errors = process.communicate(timeout=15)
         self.assertEqual(process.returncode, 130)
-        self.assertEqual(self.source(), self.good)
+        self.assertEqual(self.changed(), [])
         self.assertEqual(self.builds(), ["changed", "good"])
         self.assertIn("was not built again", errors)
 
@@ -390,12 +479,12 @@ class WholeScript(unittest.TestCase):
         output, _ = (process := self.start("bin")).communicate(timeout=30)
         self.assertEqual(process.returncode, 1)
         self.assertIn("ACCEPTED     (UNEXPECTED) new starts with a length of 1", output)
-        self.assertEqual(self.source(), self.good)
+        self.assertEqual(self.changed(), [])
 
     def test_without_bazel_it_fails_and_leaves_the_source_alone(self):
         _, errors = (process := self.start("empty")).communicate(timeout=30)
         self.assertEqual(process.returncode, 1)
-        self.assertEqual(self.source(), self.good)
+        self.assertEqual(self.changed(), [])
         self.assertIn("was not built again", errors)
 
 
