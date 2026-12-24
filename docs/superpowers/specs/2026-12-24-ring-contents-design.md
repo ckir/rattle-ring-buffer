@@ -118,7 +118,10 @@ walk_push : (slots : List ℕ) (n head value : ℕ)
 ```
 
 The lemma goes in a new `proofs/Walk.antt`, wired in by `pub mod Walk` in `proofs/Lib.antt`. First
-choice: add it to the default tactic's rule set, so that `push`'s goal stays one the tactic proves and a
+choice: add it to a rule set for `push` alone, `pub ruleset impl-Ring-push-default_tactic = (auto, ..)`
+(a function's own rule set is looked up before the crate's:
+`rattle/compiler/proving/prover/src/generated/tactics.rt:33-43`), so that the other functions' proofs
+do not pay for it and `push`'s goal stays one the tactic proves and a
 bug in `push` still shows as an open goal of `impl-Ring-push`. The `len + 1` against `suc len` bridge may
 stop that; a second lemma stated with `n + 1` is the first thing to try.
 
@@ -130,8 +133,8 @@ check would say less than it seems to. That trade is the owner's to make.
 
 By induction on `n`, with `head` left general so that the step can use it at `(head + 1) % 8`. The step
 also needs that the stored slot is not the front one when `n > 0` (`(head + suc n) % 8 ≢ head` for
-`n < 7`). The goal's answer then applies the lemma at the function's `head` and `len`, bridging `len + 1`
-and `suc len`. The exact statement may change while proving; its meaning may not.
+`n < 7`). The tactic, or failing that the answer the owner has agreed to, applies the lemma at the
+function's `head` and `len`, bridging `len + 1` and `suc len`. The exact statement may change while proving; its meaning may not.
 
 The owner writes this proof or has Claude write it and explain it line by line, as with the invariant in
 the first project. Their choice at that point.
@@ -185,11 +188,12 @@ message; the per-function entries stay as the guard for the other functions.
   is restored after every entry, before the next one runs, with signals held off during the write as the
   final restore does now; at the end every file any entry names is restored, under the same rules.
   Today the script restores one file, only at the end (`tools/break_it.py:204-214`).
-- Places that name `src/main.rt` alone are brought along: the totality check and messages
-  (`tools/break_it.py:222,236`), the script's own note on recovering after a kill
+- Places that name `src/main.rt` alone are brought along: the messages (`tools/break_it.py:222,236`), the script's own note on recovering after a kill
   (`tools/break_it.py:34-35`) and its entry in `docs/accepted-boundaries.md`, which must name every file
   an entry can change (`git checkout -- src/main.rt specs/Lib.antt`).
-- When an entry is not as expected, the script prints the `error:` lines and goal lines of that build.
+  The totality check keeps reading `src/main.rt` only; it has no meaning for an `.antt` file.
+- When an entry is not as expected, the script prints that build's `error:` lines, the `-->` line after
+  each, and the goal lines; if there is no `error:` line at all (Bazel itself failed), its last lines.
   Today it prints only the label, and the files are already restored by then.
 - A second accepted reason, beside an open goal: a named proof file fails to check. It is matched as an
   `error:` line followed by a line that is optional spaces, `--> `, an optional path prefix, then
@@ -254,14 +258,18 @@ message; the per-function entries stay as the guard for the other functions.
    `result ≡ true` alone a `main` that reads the length fails. `main` and the tests stay as they are;
    the helpers are rewritten, `pushes`' `room` clause to the same cut clause. Not yet measured: that `sum`, the `bounded`
    clause, the tests and the helpers all still pass at this step; the step is done when the build says so.
-3. The lemma and the goal's answer; restore `push`'s full clause, in `pushes` too. Then the new `main`
+3. The lemma, in `push`'s rule set (a handwritten answer only with the owner's yes); restore `push`'s
+   full clause, in `pushes` too. The owner reads the lemma's proof with the line-by-line explanation
+   before this step counts as done (goal 4). Then the new `main`
    and the test of order, which both need that clause. Build passes.
 4. `proofs/Examples.antt` and `proofs/Guarantee.antt`.
 5. The break-it check: entries per file, the spec entries, the rewritten contract entries, the flipped
    known limits, the Guarantee entry; its unit tests.
 6. README, accepted boundaries, the note on the first design.
 7. Code review rounds until clean, then the test audit, as for the first project.
-8. Push the work and the tag.
+8. `bazel build //:ring`, run `./bazel-bin/ring` and check its exit status, run `tools/break_it.py` and
+   `tools/test_break_it.py`; all as expected. The first three are also run at the end of steps 3 and 5.
+9. Push the work and the tag.
 
 Step 2 must not be committed as finished work: a commit with the cut clause says so in its message, and
 step 3 follows before anything is called done.
@@ -280,6 +288,11 @@ Folded from agy's first round, each checked: the cut clause in step 2 has to kee
 restore after each entry; where the lemma lives and the rule-set-first choice; the strict match for the
 second reason; that the spec entries and the Guarantee entry are what guard the two wiring lines; the
 three entries that quote `main`; the count of contract entries; what the probe did not cover.
+
+Folded from agy's third round: a rule set for `push` alone, and no leftover mention of a handwritten
+answer as the plan; the totality check stays on `src/main.rt`; what is printed for an unexpected entry;
+running the program and the checks is a step; the owner's reading of the lemma is a step. The probe
+files the measured claims rest on are in the scratch copy's `pb/` and are not part of this repository.
 
 Folded from agy's second round, each checked: a proof file left without its `mod` line is refused by
 the compiler, so the guards are against emptying or removing the file (measured; the first round had
