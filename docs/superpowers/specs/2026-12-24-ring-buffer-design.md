@@ -113,11 +113,15 @@ safety.
   the live window hold stale values and the first-pass model does not describe contents. `main` calls
   it on a local array.
 - **`main`** is `#[total] fn main() -> u8` with an `ensures` on the result, as in
-  `rattle/tests/programs/separate/c/src/main.rt:42`. It has to use both parts: it pushes onto a `Ring`
-  until a push is refused, counts the accepted pushes, pops once, calls `sum` on a local array, and
-  returns a value that depends on those results. Its contract names that value, for example
-  `result ≡ 8` for eight accepted pushes. It cannot depend on the value `pop` returns, which the first
-  pass does not specify.
+  `rattle/tests/programs/separate/c/src/main.rt:42`. It has no loop, so `sum` stays the only function
+  with one: it makes a `Ring`, pushes three values, pops once, takes `len()` (which the contracts fix
+  at 2), calls `sum` on the local array `[1, 2, 3, 4, 0, 0, 0, 0]` (which the spec fixes at 10), and
+  returns the two added together. Its contract is `result ≡ 12`. The body returns that computed
+  expression and never a literal. The value does not depend on what `pop` returns, which the first pass
+  does not specify.
+- **What `main`'s contract cannot do**: a contract on `main` constrains only the exit status, so a
+  `main` that ignored the buffer and returned `12` would also verify. No clause can rule that out. The
+  break-it check covers it instead: with one `push` removed from `main`, the build has to fail.
 - **Layout**: one Bazel module with one package at the repository root: `MODULE.bazel` (with
   `local_path_override` to the Rattle checkout), `.bazelversion` (`9.3.1`), `BUILD.bazel` (one
   `rattle_binary`, no `deps`), `src/main.rt`, `specs/Lib.antt`, `proofs/Lib.antt` and
@@ -133,7 +137,8 @@ safety.
 3. The `sum` function and its handwritten proof.
 4. The break-it check. Each of these bugs is put in alone, the build has to refuse it, and it is then
    reverted: `push` without the full check; `pop` that does not lower `len`; `head` advanced without
-   wrapping at 8; `push` that always returns `false`; `sum` starting from 1. A bug that the build
+   wrapping at 8; `push` that always returns `false`; `sum` starting from 1; `main` with one `push`
+   removed. A bug that the build
    accepts is a finding about the contracts, and is reported, not hidden. If a contract is changed
    because of one, all the bugs are tried again.
 5. After the last revert: `git status` is clean, `bazel build` exits 0, and the program is run and
@@ -148,10 +153,9 @@ project.
 ## Left to the builder
 
 - The exact wording of each contract and the names of goals, which the compiler prints.
-- The value `main` returns and the exact steps it takes, within the rule above.
 
 ## Stand-downs
 
-None. Review round 1 (own panel plus agy) raised no finding that was discarded below the floor. One
+None. Review rounds 1 and 2 (own panel plus agy) raised no finding that was discarded below the floor. One
 finding was rejected by measurement: that a module outside Rattle's tree might fail to fetch its
 toolchain; the smoke test built from such a module.
