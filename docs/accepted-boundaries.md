@@ -23,8 +23,9 @@ The break-it check changes `src/main.rt` and `specs/Lib.antt`. It tries no wrong
 
 - Compensation: a wrong proof of a goal fails the build by itself. The two proof files that state
   extra claims, `proofs/Examples.antt` and `proofs/Guarantee.antt`, are guarded by the `spec:` entries
-  and the entry `contract: main may exit with less`: with a claim taken out, those entries are no
-  longer refused and the check fails. Nothing guards the two build files beyond the build itself.
+  and the entry `contract: main may exit with less`: with every claim of a file taken out, its
+  entries are no longer refused for that reason and the check fails. A single example taken out can
+  go unnoticed (below). Nothing guards the two build files beyond the build itself.
 
 ## The definitions in `specs/Lib.antt` are checked by examples only
 
@@ -48,3 +49,21 @@ other capacity was tried.
 - Compensation: none needed. No contract can see it, since an empty buffer holds nothing wherever its
   front is. The entry `not observable: an empty pop moves head` fails the check if the build ever
   stops accepting it.
+
+## Four clauses of the helpers are never shown to catch anything
+
+The helpers at the end of `src/main.rt` restate each contract. For four clauses (`fresh`, the `same`
+clause of `length_of`, the contents in the `room` clause of `pushes`, and the result in the `some`
+clause of `pops`) every entry that weakens the contract is refused by `main` instead, since `main`
+relies on the same promise. So if one of those four helper clauses were weakened or deleted, the
+check would still pass.
+
+- Compensation: `main` catches those weakenings itself, and the entries say so (`("main", "returns")`).
+  The helper clauses are a second guard that would matter only if `main` stopped using the promise.
+
+## Callers learn the bound of the buffer only from `len` and `push`
+
+The model states no fact of every buffer, such as "at most 8 values". `len` and `push` say it in a
+clause; `pop` needs no bound, since its two cases cover every length.
+
+- Compensation: the helper `push_is_one_of_two_cases`, and two entries on the clause `fits`.

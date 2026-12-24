@@ -8,7 +8,7 @@ There are five kinds of change:
   is, or ends with, the name given.
 - A weakened contract. The helpers at the end of src/main.rt, which restate
   each contract, have to catch it, in the same way. Those that `main`
-  relies on are caught there first, since the tests are proved after it.
+  relies on are caught there, and that is the goal such an entry expects.
 - A wrong spec, in specs/Lib.antt. The worked examples in proofs/Examples.antt
   have to catch it: the build has to report an error placed in that file. If
   the examples are emptied or removed, these entries are no longer refused for
@@ -69,7 +69,7 @@ SPECS = "specs/Lib.antt"
 BUGS = [
     ("new starts with a length of 1", "head: 0, len: 0 }", "head: 0, len: 1 }", ("impl-Ring-new", "returns")),
     ("len always returns 0", "        self.len\n    }", "        0\n    }", ("impl-Ring-len", "returns")),
-    ("len returns more than 8", "        self.len\n    }", "        9\n    }", ("impl-Ring-len", "returns")),
+    ("len returns more than 8", "        self.len\n    }", "        9\n    }", ("impl-Ring-len", "clause-bounded")),
     ("push without the full check", "        if self.len == 8 {\n            return false;\n        }\n", "",
      ("impl-Ring-push", "invariant_of-self")),
     ("push index without wrapping", "self.slots[(self.head + self.len) % 8] = value;",
@@ -148,6 +148,10 @@ BUGS = [
      "(result ≡ false) × (length self.new ≡ length self.old) }", ("pushes", "clause-full")),
     ("contract: a full push may return anything", "length self.old ≡ 8 → (result ≡ false) × ", "length self.old ≡ 8 → ",
      ("pushes", "clause-full")),
+    ("contract: push forgets that the buffer held at most 8", "        ensures fits { length self.old ≤ 8 }\n", "",
+     ("pushes", "clause-fits")),
+    ("contract: push allows a buffer that held 9", "        ensures fits { length self.old ≤ 8 }\n",
+     "        ensures fits { length self.old ≤ 9 }\n", ("pushes", "clause-fits")),
     ("contract: a full push promises nothing", "ensures full { length self.old ≡ 8 →",
      "ensures full { length self.old ≡ 9 →", ("pushes", "clause-full")),
     ("contract: an empty pop promises nothing", "ensures empty { length self.old ≡ 0 →",
@@ -272,25 +276,46 @@ def verdict(code, output, expected):
     return ("REFUSED", True) if has_goal else ("WRONG REASON", False)
 
 
+_held = False     # signals are noted and not raised: set by the first signal, and during a write
+_pending = False  # a signal was noted
+
+
 def stop(signum, frame):
+    """The first signal raises. Later ones are only noted, until release(), so that no clean-up is stopped."""
+    global _held, _pending
+    if _held:
+        _pending = True
+        return
+    _held = True
     raise KeyboardInterrupt
 
 
-def write_whole(path, text):
-    """Writes a file with the signals ignored, so that nothing stops the write half way.
+def release():
+    """Lets signals raise again. Returns whether one was noted meanwhile."""
+    global _held, _pending
+    noted, _held, _pending = _pending, False, False
+    return noted
 
-    A signal that arrives during the write is dropped, not kept for later.
+
+def write_whole(path, text):
+    """Writes a file with the signals held, so that nothing stops the write half way.
+
+    A signal that arrives during the write is raised after it, and counts as the first signal.
     """
-    handlers = {signum: signal.signal(signum, signal.SIG_IGN) for signum in SIGNALS}
+    global _held, _pending
+    was_held, _held = _held, True
     try:
         path.write_text(text)
     finally:
-        for signum, handler in handlers.items():
-            signal.signal(signum, handler)
+        if not was_held:
+            _held = False
+            if _pending:
+                _held, _pending = True, False
+                raise KeyboardInterrupt
 
 
 def restore(root, good):
-    """Puts every file back, starting again if a signal gets in. Returns whether one did."""
+    """Puts every file back, starting again if it is interrupted. Returns whether it was."""
     interrupted = False
     while True:
         try:
@@ -304,9 +329,8 @@ def restore(root, good):
 def run(root, bugs, build, print_to=sys.stdout):
     """Tries each bug on its file under `root`. Returns (how many were not as expected, whether the final build passed).
 
-    Each changed file is put back before the next bug is tried. Every file is put back again at the
-    end, since a second signal can stop the first restore; a signal during that one is raised again
-    after the last build.
+    Each changed file is put back before the next bug is tried, and every file again at the end.
+    After a first signal, later ones are held until the files are whole, and raised after the last build.
     """
     bugs = [parts(bug) for bug in bugs]
     good = {file: (root / file).read_text() for file in sorted({bug[4] for bug in bugs})}
@@ -314,6 +338,7 @@ def run(root, bugs, build, print_to=sys.stdout):
         if old == new or good[file].count(old) != 1:
             sys.exit(f"break_it: the text for '{name}' is not in {file} exactly once; update tools/break_it.py")
     wrong = 0
+    release()
     try:
         for name, old, new, expected, file in bugs:
             try:
@@ -328,7 +353,9 @@ def run(root, bugs, build, print_to=sys.stdout):
                 for line in [] if as_expected else details(output):
                     print(f"    {line}", file=print_to, flush=True)
     finally:
-        interrupted = restore(root, good)
+        restarted = restore(root, good)
+        noted = release()
+        interrupted = restarted or noted
         # Every file is whole again here. The rebuild can be interrupted again.
         try:
             code, _ = build()

@@ -16,7 +16,9 @@ values, front first. For this program that means:
 - **Every function is total**: no panic, no arithmetic overflow, no out-of-bounds index, and it ends.
 - **`new`** gives an empty buffer.
 - **`push`**, when there is room, returns `true` and the buffer holds what it held with the value added
-  at the back. When the buffer is full it returns `false` and the buffer holds what it held.
+  at the back. When the buffer is full it returns `false` and the buffer holds what it held. It also
+  says that the buffer held at most 8 values, so a caller who knows nothing of the buffer still gets
+  one of these two cases.
 - **`pop`**, when the buffer holds something, returns its first value and the buffer holds the rest.
   When it is empty it returns `None` and the buffer stays empty.
 - **`len`** returns how many values the buffer holds, which is at most 8.
@@ -73,13 +75,13 @@ bazel run //:ring.tests.dev   # the same for the test functions
 
 ## The break-it check
 
-`python3 tools/break_it.py` puts one wrong change at a time into the program and builds. There are 64.
+`python3 tools/break_it.py` puts one wrong change at a time into the program and builds. There are 66.
 
 - Forty are bugs in the code of `src/main.rt`, such as a `pop` that reads the wrong slot or a `push`
   that stores at the front. The contracts have to refuse each, with an open goal listed under the
   function it breaks and named after the clause it breaks. Eleven of them make a function panic or
   never return.
-- Seventeen are weakened contracts of the buffer and of `sum`, such as a `push` that promises only the
+- Nineteen are weakened contracts of the buffer and of `sum`, such as a `push` that promises only the
   new length. The helpers that restate the contracts have to refuse each, or `main` where it relies
   on the contract itself.
 - One weakens the contract of `main`. Only `proofs/Guarantee.antt` can refuse it, and has to.

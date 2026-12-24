@@ -226,25 +226,65 @@ class Totality(unittest.TestCase):
         self.assertEqual(guarded("loop-smaller"), functions - {"sum"})
 
 
-class WriteWhole(unittest.TestCase):
-    def test_a_signal_during_the_write_does_not_stop_it(self):
-        class Slow:
-            text = None
+class Signals(unittest.TestCase):
+    """What a signal does: the first one raises, later ones are noted until release()."""
 
-            def write_text(self, text):
-                for signum in break_it.SIGNALS:
-                    os.kill(os.getpid(), signum)
-                self.text = text
+    def setUp(self):
+        self.before = {signum: signal.signal(signum, break_it.stop) for signum in break_it.SIGNALS}
+        break_it.release()
 
-        before = {signum: signal.signal(signum, break_it.stop) for signum in break_it.SIGNALS}
-        try:
-            slow = Slow()
+    def tearDown(self):
+        break_it.release()
+        for signum, handler in self.before.items():
+            signal.signal(signum, handler)
+
+    class Slow:
+        text = None
+
+        def write_text(self, text):
+            for signum in break_it.SIGNALS:
+                os.kill(os.getpid(), signum)
+            self.text = text
+
+    def test_the_first_signal_raises_and_later_ones_are_noted(self):
+        with self.assertRaises(KeyboardInterrupt):
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(1)
+        os.kill(os.getpid(), signal.SIGHUP)   # must not raise
+        os.kill(os.getpid(), signal.SIGINT)
+        self.assertTrue(break_it.release())
+        self.assertFalse(break_it.release())
+        with self.assertRaises(KeyboardInterrupt):
+            os.kill(os.getpid(), signal.SIGINT)
+            time.sleep(1)
+
+    def test_a_signal_during_a_write_is_raised_after_it(self):
+        slow = self.Slow()
+        with self.assertRaises(KeyboardInterrupt):
             break_it.write_whole(slow, "whole")
-            self.assertEqual(slow.text, "whole")
-            self.assertEqual([signal.getsignal(signum) for signum in break_it.SIGNALS], [break_it.stop] * 3)
-        finally:
-            for signum, handler in before.items():
-                signal.signal(signum, handler)
+        self.assertEqual(slow.text, "whole")
+        os.kill(os.getpid(), signal.SIGTERM)   # held from the raise on, as after any first signal
+        self.assertTrue(break_it.release())
+        self.assertEqual([signal.getsignal(signum) for signum in break_it.SIGNALS], [break_it.stop] * 3)
+
+    def test_a_write_after_the_first_signal_is_not_stopped_and_stays_held(self):
+        with self.assertRaises(KeyboardInterrupt):
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(1)
+        slow = self.Slow()
+        break_it.write_whole(slow, "whole")
+        self.assertEqual(slow.text, "whole")
+        os.kill(os.getpid(), signal.SIGHUP)   # still held after the write
+        self.assertTrue(break_it.release())
+
+    def test_a_write_with_no_signal_leaves_nothing_held(self):
+        class Plain:
+            def write_text(self, text):
+                pass
+        break_it.write_whole(Plain(), "whole")
+        with self.assertRaises(KeyboardInterrupt):
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(1)
 
 
 class Run(unittest.TestCase):

@@ -38,6 +38,7 @@ impl Ring {
 
     /// Adds a value at the back. A full buffer refuses it and stays as it was.
     pub fn push(&mut self, value: u32) -> bool
+        ensures fits { length self.old ≤ 8 }
         ensures room { length self.old < 8 → (result ≡ true) × (self.new ≡ self.old ++ [ value ]) }
         ensures full { length self.old ≡ 8 → (result ≡ false) × (self.new ≡ self.old) }
     {
@@ -158,8 +159,18 @@ fn length_of(ring: &Ring) -> usize
 
 #[cfg(test)]
 fn pushes(ring: &mut Ring, value: u32) -> bool
+    ensures fits { length ring.old ≤ 8 }
     ensures room { length ring.old < 8 → (result ≡ true) × (ring.new ≡ ring.old ++ [ value ]) }
     ensures full { length ring.old ≡ 8 → (result ≡ false) × (ring.new ≡ ring.old) }
+{
+    ring.push(value)
+}
+
+// A caller that knows nothing of the buffer still gets one of the two cases, since `push` also says
+// that the buffer held at most 8.
+#[cfg(test)]
+fn push_is_one_of_two_cases(ring: &mut Ring, value: u32) -> bool
+    ensures { (result ≡ true → ring.new ≡ ring.old ++ [ value ]) × (result ≡ false → ring.new ≡ ring.old) }
 {
     ring.push(value)
 }
