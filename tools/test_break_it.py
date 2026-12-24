@@ -519,6 +519,8 @@ hang = (root / "hang").exists()  # read before the log is written: the test remo
 if (root / "hang_on").exists() and (root / "hang_on").read_text() in {files!r}:
     file = (root / "hang_on").read_text()
     hang = (root / "good" / file).read_text() != (root / file).read_text()
+    if hang:
+        (root / "hanging").write_text("")   # only now is this build known to wait for the signal
 with open(root / "log", "a") as log:
     log.write("good\\n" if good else "changed\\n")
 if hang:
@@ -590,9 +592,11 @@ class WholeScript(unittest.TestCase):
         (self.root / "hang_on").write_text("specs/Lib.antt")
         process = self.start("bin")
         deadline = time.monotonic() + 60
-        while self.changed() != ["specs/Lib.antt"]:
+        while not (self.root / "hanging").exists():
             self.assertLess(time.monotonic(), deadline, "no entry ever changed the spec")
             time.sleep(0.01)
+        self.assertEqual(self.changed(), ["specs/Lib.antt"])
+        time.sleep(0.2)   # lets the stand-in write its log line
         (self.root / "hang_on").unlink()
         process.send_signal(signal.SIGTERM)
         _, errors = process.communicate(timeout=15)
