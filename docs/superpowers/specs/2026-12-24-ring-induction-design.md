@@ -1,0 +1,203 @@
+# Third version: a ring whose proofs need induction
+
+Date: 2026-12-24. Status: draft, waiting for the owner's approval.
+
+## Intent
+
+The owner is new to Rattle and uses this repository to learn it. The first version proved a ring
+buffer's length; the second proved its contents, and needed no lemma, because at 8 slots Rattle's
+automatic tactic tries every length. The owner then ruled: a proof by induction in a later project.
+
+This version is that project. Its centre is two lemmas proved by induction that the build cannot
+pass without, each explained line by line so that the owner can read them and say what every line
+is for. It is a learning project. The owner has said they will not rule on technical choices in a
+language they do not know yet; those were settled with the review peer (agy) and are recorded here
+with their reasons.
+
+## Goals
+
+1. The buffer holds 16 values instead of 8, with the same contracts as now.
+2. `bazel build //:ring` passes, and fails if the recursive call is taken out of either inductive
+   lemma, or if either lemma is taken out of the rule set that uses it.
+3. Every handwritten proof has an explanation the owner has read: what it claims, why the claim is
+   needed, and what each line does. A proof counts as done when the owner says they follow it.
+4. Everything the second version checked is still checked: the helpers that restate contracts, the
+   proved tests, the worked examples, the claim about `main`, and the break-it check with its tests.
+5. The README says what is proved by hand and why 16 needs it when 8 did not.
+6. The current version stays reachable under a tag.
+
+## Non-goals
+
+- A capacity given as a type parameter, or a buffer backed by `Vec`. Both add Rattle machinery that
+  has nothing to do with induction (see Approaches).
+- New operations on the buffer, or a different element type.
+- A general theory of walks. Only the lemmas the build needs.
+- Teaching AnTT as a whole. The explanations cover what these proofs use.
+
+## Anti-goals
+
+- A proof the owner cannot explain. If a lemma cannot be made readable, the design is wrong, and
+  that is reported instead of hidden behind a tactic call.
+- An induction the build does not need (the second version's first attempt had one).
+- A weaker contract, or a goal closed with `unproved`, `axioms` or `proved = False`.
+- The README claiming more than the build and the break-it check show.
+
+## Constraints
+
+- Rattle at commit `3237c1496`, in `../rattle-src`, read-only. x86_64 Linux. No `std`.
+- The repository is public. Commits use the owner's GitHub noreply address. No local path goes into
+  a committed file.
+- Work happens on the branch `ring-induction`. The tag for the current version is made locally and
+  pushed last. Nothing is pushed without the owner's go-ahead.
+- `sum` and `main`'s use of it keep eight items: they are not part of the buffer.
+
+## Approaches
+
+Four ways to make the induction necessary were weighed, with agy consulted twice
+(`ALIGNED` on the second turn).
+
+- **A. Fixed capacity 16. Chosen.** Measured in a scratch copy: with no lemma, `len`, `push` and
+  `pop` have open goals; with the lemmas below the build passes and the program exits with 17; with
+  the recursive call removed from either inductive lemma the build fails. It is the smallest change
+  to the code, and tests that fill the buffer stay short. agy first preferred a capacity above 256,
+  the tactic's second limit, in case 16 was still tried case by case; the measurement shows it is
+  not, and agy withdrew that.
+- **B. Capacity as a type parameter.** Rejected: Rattle marks the way a model sees such a parameter
+  as provisional (`rattle/compiler/proving/statements/README.md:398`), the wrap-around arithmetic
+  loses the facts the tactic has for a literal 16, and a zero capacity and overflow of
+  `head + len` become new cases. A general lemma tried earlier in scratch failed at its recursive
+  step.
+- **C. A buffer over `Vec`.** Rejected: it needs `std`, and allocation can abort, which conflicts
+  with the claim that `main` never panics.
+- **D. Keep 8 and prove a general lemma beside the code.** Rejected: the build would not need it.
+
+Where it lives: **in place, with the current version tagged** (as was done for the first version),
+not a second package. One program, one README, one break-it check; updating the check's literals is
+less work than keeping two of everything. agy first preferred a second package and withdrew that.
+
+The walk keeps `% 16`, as the code has it, and is not rewritten as a single wrap: with a literal 16
+the tactic handles the arithmetic, so the owner meets induction and not laws of remainders.
+
+How the owner learns (my call, the owner can change it): I write each proof, then explain it line
+by line in the conversation and in comments; the owner reads it and asks until it is clear. The
+owner is not asked to produce proof text.
+
+## Design
+
+### Code and contracts
+
+`src/main.rt` changes only in its numbers: `[u32; 16]`, `[0; 16]`, `% 16`, `== 16`, the invariant
+`head < 16 × len ≤ 16`, and `16` in the clauses `bounded`, `fits`, `room` and `full`, in the
+function and in the helpers that restate it. `specs/Lib.antt`: `walk` steps by `% 16`. The contracts
+keep their shape:
+
+| Function | Promise |
+|---|---|
+| `new` | the buffer is empty |
+| `len` | the number of values, at most 16 |
+| `push` | the buffer held at most 16; with room, `true` and the value added at the back; full, `false` and unchanged |
+| `pop` | empty, `None` and unchanged; otherwise the first value, and the rest remains |
+| `sum`, `main` | unchanged; `main` exits with 17 |
+
+### The proofs (`proofs/Walk.antt`, `proofs/Lib.antt`)
+
+The texts below built in the scratch copy. Names may change; shapes are expected to stay.
+
+Two lemmas by induction on the number of values walked:
+
+```antt
+pub walk_length : (slots : List ℕ) (head n : ℕ) → length (walk slots head n) ≡ n
+walk_length slots head zero = refl
+walk_length slots head (suc m) = grind (walk_length slots ((head + 1) % 16) m)
+
+pub walk_push : (slots : List ℕ) (head n value : ℕ)
+    → length slots ≡ 16 → head < 16 → n < 16
+    → walk (set slots ((head + n) % 16) value) head (suc n) ≡ walk slots head n ++ [ value ]
+```
+
+`walk_length` (needed by `len`, and by everything that speaks of the length): a walk of `n` slots
+gives `n` values. `walk_push` (needed by `push`): writing the slot just past a walk gives the same
+values with the new one at the end. Its recursive step moves `head` one slot on and walks one
+fewer, which is why `head` must be free in the statement.
+
+Two small facts by cases, not by induction, for `pop`: when at least one value is held, the first
+value of the walk is the slot at `head` (`walk_first`), and the rest of it is the walk from the next
+slot with one fewer (`walk_rest`).
+
+Wiring: `walk_length` goes in the crate's rule set; `push` gets its own rule set with `walk_push`
+and the library's `elements`. For `pop`, the tactic did not find the proof from a rule set, so one
+goal (`impl-Ring-pop-returns-clause-some`) is answered by hand in `proofs/Lib.antt`: it names the
+three fields, hands `walk_first` and `walk_rest` their arguments, and uses the library lemma
+`get_elem?-eq-get_or` (`antt/lib/native/src/List.antt:219`) to relate the two ways of reading a
+slot. The builder first tries to make this shorter (for example a rule set that includes that
+library lemma at `slots` and `0`); if nothing shorter builds, the hand answer stays and is explained
+like the lemmas.
+
+### What guards the proofs
+
+- **Each inductive lemma is needed.** The break-it check gains entries on `proofs/Walk.antt` that
+  replace a recursive call by a bare `grind`; the build has to fail in that file. Entries on
+  `proofs/Lib.antt` take a lemma out of its rule set; the function's goal has to open. This needs
+  the check to accept `proofs/` files as entry targets, which it does not yet (it knows
+  `src/main.rt` and `specs/Lib.antt`); the recovery command in its docstring and the accepted
+  boundary on untried proof changes are updated to match.
+- **The examples** in `proofs/Examples.antt` use a 16-slot list and include a walk that wraps past
+  slot 15.
+- **The tests** in `src/main.rt`: fill to 16 and push once more; empty and pop once more; order
+  kept; and one new proved test that pushes and pops enough for the walk to wrap, so that a wrapped
+  buffer is exercised by a proof and not only by an example.
+- **The claim about `main`** in `proofs/Guarantee.antt` is unchanged.
+- Existing break-it entries keep their meaning with 16 for 8. Every expectation is measured again.
+
+### Documents
+
+- `README.md`: 16 slots; a section "The proofs written by hand" naming the loop invariant of `sum`
+  and the lemmas, each with one or two plain sentences; why 16 needs them when 8 did not; the tag of
+  the second version beside `lengths-only`.
+- `docs/proofs-explained.md` (new): the line-by-line explanation of each handwritten proof, written
+  for a reader new to Rattle, including what induction means here: prove it for a walk of nothing,
+  then for one more value assuming it for one fewer.
+- `docs/accepted-boundaries.md`: the capacity entry now says the lemmas exist and at which capacity
+  the tactic stops trying every case; the helpers' note; what the check tries in `proofs/`.
+- The second design gets a line pointing here.
+
+### Known limits (to state, not to fix)
+
+- The lemmas are for 16. Another capacity needs the same lemmas with another number.
+- `walk_first`, `walk_rest` and the hand answer are not inductions; only `walk_length` and
+  `walk_push` are.
+- The four helper clauses that no entry reads, and the definitions checked by examples, stay as
+  recorded in `docs/accepted-boundaries.md`.
+
+## Order of work
+
+1. Tag the current version locally (`capacity-8`). Change the capacity in code, spec, helpers and
+   tests; see the build fail with the goals of `len`, `push` and `pop` open (the reason for the
+   lemmas, kept as output to show the owner).
+2. `walk_length`, wired; `len`'s goal closes. Explain it; the owner reads it.
+3. `walk_push`, wired; `push` closes. Explain it; the owner reads it.
+4. `pop`: the two facts and the shortest answer that builds. Explain it; the owner reads it.
+   After this step the build passes and the program exits with 17.
+5. Tests at 16, the wrap test, examples, guarantee.
+6. Break-it: `proofs/` files as targets (tests first), entries for the lemmas, every expectation
+   measured; its own tests.
+7. Documents.
+8. All checks; reviews (capstone, test audit, or the owner's waiver); checks again; then, with the
+   owner's go-ahead, merge to `main` and push `main` and the tag.
+
+Steps 2 to 4 each wait for the owner's reading. If the owner is away, the work may go on to the
+next step, and the readings are collected before step 8.
+
+## Left to the builder
+
+- Names of lemmas and of the tag; the wording of comments.
+- Whether `pop`'s goal can be closed more simply than by the hand answer.
+- The exact new entries, their texts and expected results (measured, not predicted).
+- How `tools/break_it.py` names and restores a third and fourth file.
+
+## Review record
+
+- agy, design fork, two turns (`.clavity/scratch/ring-induction/`): first turn recommended a
+  capacity above 256 in a second package; second turn, pointed at the scratch build, agreed on 16,
+  in place with a tag, `% 16` kept. Its lemma for `pop` (`walk_cons`) did not build as written and
+  did not close the goal once corrected; the facts above replace it.
