@@ -37,7 +37,8 @@ The break-it check changes `src/main.rt` and `specs/Lib.antt`. It tries no wrong
 
 The automatic tactic tries every case of a number known to be at most 8
 (`antt/crates/antt-tactics/src/grind/returns.rs:38` in Rattle at `3237c1496`). With a larger buffer, or
-a newer Rattle that lowers that number, `len`, `push` and `pop` would need lemmas.
+a newer Rattle that lowers that number, `len`, `push` and `pop` are expected to need lemmas. No
+other capacity was tried.
 
 - Compensation: none needed while the build passes; `README.md` says so. Decided by the owner on
   2026-12-24: no handwritten lemma here, and a proof by induction is left for a later project.

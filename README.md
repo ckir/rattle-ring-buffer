@@ -32,8 +32,8 @@ automatic tactic closes every other goal. For `push` it is also given the librar
 reading a list after a write (one line in `proofs/Lib.antt`).
 
 That it needs so little depends on the capacity. The tactic tries every case of a number that is
-known to be at most 8, so it can follow the walk to its end. With nine slots or more, `len`, `push`
-and `pop` would need lemmas proved by induction.
+known to be at most 8, so it can follow the walk to its end. That was measured at eight slots only;
+a larger buffer is expected to need lemmas proved by induction.
 
 Three more things are checked by the same build and are not part of the program:
 
