@@ -165,10 +165,13 @@ class Totality(unittest.TestCase):
         self.assertEqual(break_it.totality_problems(text), ["it uses `spec{`"])
         self.assertEqual(break_it.totality_problems(self.GOOD + "    ensures { result ≡ specs.sum items.now }\n"), [])
 
-    def test_every_function_of_the_program_has_an_entry_that_stops_it_being_total(self):
-        guarded = {expected[0] for name, _, _, expected in break_it.BUGS
-                   if expected and expected[1] in ("loop-smaller", "panic!abort-allowed")}
-        self.assertEqual(guarded, {"impl-Ring-new", "impl-Ring-len", "impl-Ring-push", "impl-Ring-pop", "sum", "main"})
+    def test_every_function_of_the_program_has_entries_for_both_halves_of_total(self):
+        functions = {"impl-Ring-new", "impl-Ring-len", "impl-Ring-push", "impl-Ring-pop", "sum", "main"}
+
+        def guarded(goal):
+            return {expected[0] for _, _, _, expected in break_it.BUGS if expected and expected[1] == goal}
+        self.assertEqual(guarded("panic!abort-allowed"), functions)
+        self.assertEqual(guarded("loop-smaller"), functions - {"sum"})
 
 
 class Run(unittest.TestCase):

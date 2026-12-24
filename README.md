@@ -27,7 +27,7 @@ left out of the program:
 - A helper for each function restates its contract in full and only calls it. If a contract is
   weakened for any input, say to promise nothing about a push at a length of 7, the helper's own
   contract no longer follows and the build fails.
-- Three test functions use the buffer at its edges: filled to 8 and pushed once more, emptied and
+- Two test functions use the buffer at its edges: filled to 8 and pushed once more, emptied and
   popped once more.
 
 The line `#![total]` at the top of `src/main.rt` makes every function total: none panics, and
@@ -63,18 +63,23 @@ bazel run //:ring.tests.dev   # the same for the test functions
 
 `python3 tools/break_it.py` puts one wrong change at a time into `src/main.rt` and builds.
 
-- Twenty-seven are bugs in the code. The contracts have to refuse each, with an open goal listed
-  under the function it breaks and named after the clause it breaks. Six of them make a function
-  never return, or panic, one for each function.
+- Thirty-two are bugs in the code. The contracts have to refuse each, with an open goal listed
+  under the function it breaks and named after the clause it breaks. Eleven of them make a function
+  panic or never return.
 - Ten are weakened contracts. The helpers that restate the contracts have to refuse each, or `main`
   where it relies on the contract itself.
 - Six are examples of "What is not proved". The build accepts them, and the check fails if that ever
   changes, so this README can't drift from the contracts unnoticed.
 
-A build that fails for another reason, such as a syntax error, does not count as a refusal. The six
-bugs that stop a function from returning are refused only while that function is total, so they guard
-the line `#![total]` and catch a function that is opted out of it. The source file is restored and
-the unchanged program is built again at the end, also if the check is interrupted.
+A build that fails for another reason, such as a syntax error, does not count as a refusal.
+
+Total means that a function returns and that it doesn't panic. Every function has a bug that makes it
+panic, and every one but `sum` has a bug that makes it never return; that `sum` returns is guarded by
+`main`, which calls it. Each of these is refused only while the function still has to keep that half,
+so together they guard the line `#![total]` and catch a function that is let off either half.
+
+The source file is restored and the unchanged program is built again at the end, also if the check is
+interrupted.
 
 `python3 tools/test_break_it.py` tests the check itself in a few seconds, without a compiler: how it
 reads the compiler's output (against a real refusal kept in `tools/real_refusal.txt`), how it judges

@@ -17,11 +17,15 @@ There are three kinds of change:
 A build that fails for another reason, such as a syntax error, is reported as
 WRONG REASON and fails the check.
 
-Every function has an entry that makes it never return, or panic. Those are
-refused only while the function is total, so they are what guards the line
-`#![total]` and catches a function that is opted out of it, however that is
-written. Before anything is changed, the check also looks for the line and for
-the usual ways to opt out, only to say so sooner and more clearly.
+Total means two things: the function returns, and it doesn't panic. So every
+function has an entry that makes it panic, and every one but `sum` has an
+entry that makes it never return. Each is refused only while the function
+still has to keep that half, so together they guard the line `#![total]` and
+catch a function that is let off either half, however that is written. `sum`
+has no never-returns entry because its loop needs an invariant either way;
+that it returns is guarded by `main`, which is total and calls it. Before
+anything is changed, the check also looks for the line and for the usual ways
+to opt out, only to say so sooner and more clearly.
 
 src/main.rt is restored and the unchanged program is built again at the end,
 also on Ctrl-C, SIGTERM or SIGHUP, so bazel-bin/ring is not left built from a
@@ -86,6 +90,13 @@ BUGS = [
     ("sum may panic", "    total\n}", "    if total > 0 {\n        panic!();\n    }\n    total\n}",
      ("sum", "panic!abort-allowed")),
     ("main never returns", "    (held as u64 + total) as u8", "    loop {}", ("main", "loop-smaller")),
+    ("new panics", "        Ring { slots: [0; 8], head: 0, len: 0 }", "        panic!()",
+     ("impl-Ring-new", "panic!abort-allowed")),
+    ("len panics", "        self.len\n    }", "        panic!()\n    }", ("impl-Ring-len", "panic!abort-allowed")),
+    ("push panics", "        self.len += 1;\n        true", "        self.len += 1;\n        panic!()",
+     ("impl-Ring-push", "panic!abort-allowed")),
+    ("pop panics", "        Some(value)", "        panic!()", ("impl-Ring-pop", "panic!abort-allowed")),
+    ("main panics", "    (held as u64 + total) as u8", "    panic!()", ("main", "panic!abort-allowed")),
     ("push on a full buffer drops a value", "            return false;\n",
      "            self.len = 7;\n            return false;\n", ("impl-Ring-push", "clause-full")),
     ("contract: new may start at any length", "ensures { result ≡ 0 }\n    {\n        Ring { slots",
@@ -159,7 +170,7 @@ def totality_problems(text):
     """What in a source text stops every function from being total, as far as reading it can tell.
 
     Comments don't count, and spaces inside a mark don't hide it. This is a
-    convenience: the entries that make each function never return are the guard.
+    convenience: the entries that make each function panic or never return are the guard.
     """
     lines = ["".join(line.split()) for line in COMMENT.sub("", text).splitlines()]
     problems = [] if "#![total]" in lines else ["it has no line `#![total]`"]
