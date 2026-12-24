@@ -13,19 +13,30 @@ A contract on `main` constrains only the exit status.
 ## The break-it check cannot clean up after SIGKILL or a power cut
 
 - Compensation: the docstring of `tools/break_it.py` gives the recovery command
-  (`git checkout -- src/main.rt specs/Lib.antt`, then build again). These are the only two files an
-  entry changes.
+  (`git checkout -- src/main.rt specs/Lib.antt proofs/`, then build again). Entries change only
+  those two files, `proofs/Walk.antt` and `proofs/Lib.antt`.
 
-## Wrong changes to the build files and to proofs are not tried
+## Wrong changes to the build files are not tried, and to proofs only six
 
-The break-it check changes `src/main.rt` and `specs/Lib.antt`. It tries no wrong change to
-`BUILD.bazel`, `MODULE.bazel` or `proofs/`.
+The break-it check changes `src/main.rt` and `specs/Lib.antt`, and it takes each handwritten lemma
+away in six ways (out of its rule set in `proofs/Lib.antt`; the recursive call out of each
+induction in `proofs/Walk.antt`). It tries no other change to `proofs/`, and none to `BUILD.bazel`
+or `MODULE.bazel`.
 
 - Compensation: a wrong proof of a goal fails the build by itself. The two proof files that state
   extra claims, `proofs/Examples.antt` and `proofs/Guarantee.antt`, are guarded by the `spec:` entries
   and the entry `contract: main may exit with less`: with every claim of a file taken out, its
   entries are no longer refused for that reason and the check fails. A single example taken out can
   go unnoticed (below). Nothing guards the two build files beyond the build itself.
+
+## The check shows each lemma is needed, not that nothing else is unneeded
+
+The six `lemma:` entries fail the check if a lemma, or the recursive call of an induction, stops
+being needed. Something added to a rule set or to a proof that the build does not need would go
+unnoticed.
+
+- Compensation: each part of the three proofs and of the three rule sets was taken out by hand once,
+  on 2026-12-24, and the build failed each time. The files are short enough to read.
 
 ## The definitions in `specs/Lib.antt` are checked by examples only
 
@@ -34,15 +45,16 @@ The break-it check changes `src/main.rt` and `specs/Lib.antt`. It tries no wrong
   `walk` has to be. A single example could be deleted by hand without the check noticing; the file is
   short enough to read.
 
-## The proofs rely on a capacity of at most 8
+## The lemmas are needed only because the tactic stops at 8
 
 The automatic tactic tries every case of a number known to be at most 8
-(`antt/crates/antt-tactics/src/grind/returns.rs:38` in Rattle at `3237c1496`). With a larger buffer, or
-a newer Rattle that lowers that number, `len`, `push` and `pop` are expected to need lemmas. No
-other capacity was tried.
+(`antt/crates/antt-tactics/src/grind/returns.rs:38` in Rattle at `3237c1496`). The buffer has sixteen
+slots, so `len`, `push` and `pop` need the lemmas in `proofs/Walk.antt`. A newer Rattle that tries
+more cases would prove them without. The lemmas are written for 16; another capacity needs them with
+another number.
 
-- Compensation: none needed while the build passes; `README.md` says so. Decided by the owner on
-  2026-12-24: no handwritten lemma here, and a proof by induction is left for a later project.
+- Compensation: the six `lemma:` entries. If the build ever accepts the program without a lemma, the
+  check fails and says which.
 
 ## An empty `pop` could move the front
 
@@ -63,7 +75,7 @@ check would still pass.
 
 ## Callers learn the bound of the buffer only from `len` and `push`
 
-The model states no fact of every buffer, such as "at most 8 values". `len` and `push` say it in a
+The model states no fact of every buffer, such as "at most 16 values". `len` and `push` say it in a
 clause; `pop` needs no bound, since its two cases cover every length.
 
 - Compensation: the helper `push_is_one_of_two_cases`, and two entries on the clause `fits`.

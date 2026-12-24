@@ -4,6 +4,8 @@ Date: 2026-12-24. Status: approved by the owner, then changed by one ruling duri
 
 ## Ruling during the build: no handwritten lemma
 
+(The proof by induction came in the third version: `2026-12-24-ring-induction-design.md`.)
+
 Building it showed that `push`'s goal needs no lemma. A rule set for `push` holding the library's facts
 about lists, `(auto, elements)`, closes it; a lemma `walk_push` also proved with one tactic call and no
 induction. The cause is the capacity: the tactic tries every length up to 8. The owner ruled: no lemma

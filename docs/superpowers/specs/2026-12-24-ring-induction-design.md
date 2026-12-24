@@ -1,6 +1,9 @@
 # Third version: a ring whose proofs need induction
 
-Date: 2026-12-24. Status: draft, waiting for the owner's approval.
+Date: 2026-12-24. Status: approved by the owner on 2026-12-24, and built. Two things came out
+otherwise in the build: the examples had to change together with the capacity (the build is not
+green without them), and one break-it entry was reworded (at sixteen slots `pop` itself refused a
+weakened contract that its helper is meant to refuse).
 
 ## Intent
 
