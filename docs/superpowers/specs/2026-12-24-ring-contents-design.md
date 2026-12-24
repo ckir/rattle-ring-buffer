@@ -217,7 +217,8 @@ message; the per-function entries stay as the guard for the other functions.
   also guards the file: with its claim emptied, or the file removed together with its `mod` line, the
   entry is accepted, and the check fails.
   The real error text is saved and pinned by a unit test, as `tools/real_refusal.txt` is for the first
-  reason.
+  reason, with the machine's own paths replaced by `/path/to/project/` as in that file. Nothing with a
+  local path goes into this public repository.
 - `tools/test_break_it.py`: its tests that assume one source file and one reason
   (`tools/test_break_it.py:116-119,168-174,327-332`) are rewritten, and it gains tests for entries that
   name a file, for the restore after each entry (also when a signal arrives during an entry on
@@ -268,7 +269,9 @@ message; the per-function entries stay as the guard for the other functions.
 6. README, accepted boundaries, the note on the first design.
 7. Code review rounds until clean, then the test audit, as for the first project.
 8. `bazel build //:ring`, run `./bazel-bin/ring` and check its exit status, run `tools/break_it.py` and
-   `tools/test_break_it.py`; all as expected. The first three are also run at the end of steps 3 and 5.
+   `tools/test_break_it.py`; all as expected. Earlier: the build and the program's exit status are
+   checked at the end of steps 2, 3 and 4; both scripts are run at the end of step 5. The break-it
+   script is not run between steps 2 and 5, where its entries no longer match the source.
 9. Push the work and the tag.
 
 Step 2 must not be committed as finished work: a commit with the cut clause says so in its message, and
@@ -288,6 +291,9 @@ Folded from agy's first round, each checked: the cut clause in step 2 has to kee
 restore after each entry; where the lemma lives and the rule-set-first choice; the strict match for the
 second reason; that the spec entries and the Guarantee entry are what guard the two wiring lines; the
 three entries that quote `main`; the count of contract entries; what the probe did not cover.
+
+Folded from agy's fourth round: which checks run after which step; local paths are taken out of the
+saved error text.
 
 Folded from agy's third round: a rule set for `push` alone, and no leftover mention of a handwritten
 answer as the plan; the totality check stays on `src/main.rt`; what is printed for an unexpected entry;
