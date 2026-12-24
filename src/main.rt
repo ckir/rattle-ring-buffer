@@ -1,7 +1,7 @@
 #![targets("x86_64-linux")]
 #![total]
 
-//! A ring buffer of eight `u32` values. Contracts see a `Ring` as the list of its values, front first.
+//! A ring buffer of sixteen `u32` values. Contracts see a `Ring` as the list of its values, front first.
 
 use core::marker::Model;
 
@@ -9,10 +9,10 @@ ghost { from native.List use get_elem? };
 
 #[derive(Drop)]
 pub struct Ring {
-    slots: [u32; 8],
+    slots: [u32; 16],
     head: usize,
     len: usize,
-    ghost within: { head < 8 × len ≤ 8 },
+    ghost within: { head < 16 × len ≤ 16 },
 }
 
 impl Model for Ring {
@@ -25,27 +25,27 @@ impl Ring {
     pub fn new() -> Ring
         ensures { result ≡ [] }
     {
-        Ring { slots: [0; 8], head: 0, len: 0 }
+        Ring { slots: [0; 16], head: 0, len: 0 }
     }
 
     /// How many values it holds.
     pub fn len(&self) -> usize
         ensures { result ≡ length self.now }
-        ensures bounded { result ≤ 8 }
+        ensures bounded { result ≤ 16 }
     {
         self.len
     }
 
     /// Adds a value at the back. A full buffer refuses it and stays as it was.
     pub fn push(&mut self, value: u32) -> bool
-        ensures fits { length self.old ≤ 8 }
-        ensures room { length self.old < 8 → (result ≡ true) × (self.new ≡ self.old ++ [ value ]) }
-        ensures full { length self.old ≡ 8 → (result ≡ false) × (self.new ≡ self.old) }
+        ensures fits { length self.old ≤ 16 }
+        ensures room { length self.old < 16 → (result ≡ true) × (self.new ≡ self.old ++ [ value ]) }
+        ensures full { length self.old ≡ 16 → (result ≡ false) × (self.new ≡ self.old) }
     {
-        if self.len == 8 {
+        if self.len == 16 {
             return false;
         }
-        self.slots[(self.head + self.len) % 8] = value;
+        self.slots[(self.head + self.len) % 16] = value;
         self.len += 1;
         true
     }
@@ -59,7 +59,7 @@ impl Ring {
             return None;
         }
         let value = self.slots[self.head];
-        self.head = (self.head + 1) % 8;
+        self.head = (self.head + 1) % 16;
         self.len -= 1;
         Some(value)
     }
@@ -94,7 +94,7 @@ fn main() -> u8
     (first as u64 + held as u64 + total) as u8
 }
 
-/// Guards the contracts of `push`: they have to speak for every length from 0 to 8.
+/// Guards the contracts of `push`: they have to speak for every length from 0 to 16.
 #[test]
 fn fills_then_refuses() {
     let mut ring = Ring::new();
@@ -106,12 +106,22 @@ fn fills_then_refuses() {
     let sixth = ring.push(6);
     let seventh = ring.push(7);
     let eighth = ring.push(8);
-    let full = ring.len();
     let ninth = ring.push(9);
+    let tenth = ring.push(10);
+    let eleventh = ring.push(11);
+    let twelfth = ring.push(12);
+    let thirteenth = ring.push(13);
+    let fourteenth = ring.push(14);
+    let fifteenth = ring.push(15);
+    let sixteenth = ring.push(16);
+    let full = ring.len();
+    let seventeenth = ring.push(17);
     let still_full = ring.len();
     prove! { (first ≡ true) × (second ≡ true) × (third ≡ true) × (fourth ≡ true) };
     prove! { (fifth ≡ true) × (sixth ≡ true) × (seventh ≡ true) × (eighth ≡ true) };
-    prove! { (full ≡ 8) × (ninth ≡ false) × (still_full ≡ 8) };
+    prove! { (ninth ≡ true) × (tenth ≡ true) × (eleventh ≡ true) × (twelfth ≡ true) };
+    prove! { (thirteenth ≡ true) × (fourteenth ≡ true) × (fifteenth ≡ true) × (sixteenth ≡ true) };
+    prove! { (full ≡ 16) × (seventeenth ≡ false) × (still_full ≡ 16) };
 }
 
 /// Guards the contracts of `pop`: they have to speak for the last value and for an empty buffer.
@@ -152,22 +162,22 @@ fn fresh() -> Ring
 #[cfg(test)]
 fn length_of(ring: &Ring) -> usize
     ensures same { result ≡ length ring.now }
-    ensures bounded { result ≤ 8 }
+    ensures bounded { result ≤ 16 }
 {
     ring.len()
 }
 
 #[cfg(test)]
 fn pushes(ring: &mut Ring, value: u32) -> bool
-    ensures fits { length ring.old ≤ 8 }
-    ensures room { length ring.old < 8 → (result ≡ true) × (ring.new ≡ ring.old ++ [ value ]) }
-    ensures full { length ring.old ≡ 8 → (result ≡ false) × (ring.new ≡ ring.old) }
+    ensures fits { length ring.old ≤ 16 }
+    ensures room { length ring.old < 16 → (result ≡ true) × (ring.new ≡ ring.old ++ [ value ]) }
+    ensures full { length ring.old ≡ 16 → (result ≡ false) × (ring.new ≡ ring.old) }
 {
     ring.push(value)
 }
 
 // A caller that knows nothing of the buffer still gets one of the two cases, since `push` also says
-// that the buffer held at most 8.
+// that the buffer held at most 16.
 #[cfg(test)]
 fn push_is_one_of_two_cases(ring: &mut Ring, value: u32) -> bool
     ensures { (result ≡ true → ring.new ≡ ring.old ++ [ value ]) × (result ≡ false → ring.new ≡ ring.old) }
@@ -198,5 +208,5 @@ fn contracts_are_restated() {
     pops(&mut ring);
     let held = length_of(&ring);
     let total = total_of(&[0; 8]);
-    prove! { (held ≤ 8) × (total ≡ 0) };
+    prove! { (held ≤ 16) × (total ≡ 0) };
 }
