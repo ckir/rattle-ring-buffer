@@ -23,3 +23,13 @@ A contract on `main` constrains only the exit status.
 
 - Compensation: the docstring of `tools/break_it.py` gives the recovery command
   (`git checkout -- src/main.rt`, then build again).
+
+## Wrong changes outside `src/main.rt` are not tried
+
+The break-it check changes only `src/main.rt`. It tries no wrong change to `specs/Lib.antt`,
+`proofs/`, `BUILD.bazel` or `MODULE.bazel`, and no review round looked at that class.
+
+- Compensation, partial: `main` uses the definition of `sum` at one input (a total of 10), and its
+  contract fixes the exit status, so a definition that is wrong there fails the build. A proof that
+  is wrong fails the build by itself. Nothing guards the definition of `sum` at other inputs.
+- Accepted by the owner on 2026-12-24, to be taken up with the second project, where the spec grows.
