@@ -26,3 +26,7 @@ returns. Modelling the buffer's contents as a list is the planned next step.
 
 Nothing to build yet. The project will be its own Bazel module that points at a local checkout of
 Rattle, and `bazel build` will both compile and verify it.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
