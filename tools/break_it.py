@@ -13,7 +13,8 @@ the README would then be out of date.
 
 src/main.rt is restored and the unchanged program is built again at the end,
 also on Ctrl-C, SIGTERM or SIGHUP, so bazel-bin/ring is not left built from a
-bug. Nothing can do that on SIGKILL or a power cut: then run
+bug. If that last build fails or is interrupted too, the check says so and
+exits with a failure. Nothing can clean up on SIGKILL or a power cut: then run
 `git checkout -- src/main.rt` and build again.
 Run it from anywhere: python3 tools/break_it.py
 """
@@ -25,6 +26,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "src" / "main.rt"
 ACCEPT = None
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 PUSH_BODY = "        self.slots[(self.head + self.len) % 8] = value;\n        self.len += 1;\n        true\n"
 
@@ -71,7 +73,10 @@ BUGS = [
 
 
 def build():
-    done = subprocess.run(["bazel", "build", "//:ring"], cwd=ROOT, capture_output=True, text=True)
+    try:
+        done = subprocess.run(["bazel", "build", "//:ring"], cwd=ROOT, capture_output=True, text=True)
+    except OSError as error:  # for example, bazel is not installed
+        return 127, str(error)
     return done.returncode, done.stdout + done.stderr
 
 
@@ -106,7 +111,7 @@ def stop(signum, frame):
 
 
 def main():
-    for signum in (signal.SIGTERM, signal.SIGHUP):
+    for signum in SIGNALS:
         signal.signal(signum, stop)
     good = SOURCE.read_text()
     for name, old, new, _ in BUGS:
@@ -120,16 +125,28 @@ def main():
             wrong += not as_expected
             print(f"{label:<12} {'' if as_expected else '(UNEXPECTED) '}{name}", flush=True)
     finally:
-        # A second signal must not stop the clean-up half way.
-        for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        # Nothing may stop the restore half way. The rebuild can be interrupted again.
+        for signum in SIGNALS:
             signal.signal(signum, signal.SIG_IGN)
         SOURCE.write_text(good)
-        code, _ = build()
+        for signum in SIGNALS:
+            signal.signal(signum, stop)
+        try:
+            code, _ = build()
+        except KeyboardInterrupt:
+            code = None
+        if code != 0:
+            print("break_it: src/main.rt is restored, but the unchanged program was not built again"
+                  " (the build was interrupted or failed); run `bazel build //:ring`", file=sys.stderr, flush=True)
     if code != 0:
-        sys.exit("break_it: the unchanged program no longer builds")
+        sys.exit(1)
     print(f"{len(BUGS) - wrong} of {len(BUGS)} as expected; src/main.rt restored and built again")
     sys.exit(1 if wrong else 0)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("break_it: interrupted", file=sys.stderr)
+        sys.exit(130)

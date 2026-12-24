@@ -24,7 +24,8 @@ automatic tactic closes every other goal.
 ## What is not proved
 
 Contracts see a `Ring` as its length only, so they say nothing about the slots or about where the
-front is. Any operation could change those in any way and still verify. For example:
+front is, beyond the invariant that the front stays below 8. Any operation could change the slots,
+or move the front to another place below 8, and still verify. For example:
 
 - a `pop` that returns the value of the wrong slot, or leaves the front where it was;
 - a `push` that never stores its value, or that wipes the values already stored;
