@@ -1,4 +1,5 @@
 #![targets("x86_64-linux")]
+#![total]
 
 //! A ring buffer of eight `u32` values. Contracts see a `Ring` as its length.
 
@@ -19,7 +20,6 @@ impl Model for Ring {
 
 impl Ring {
     /// An empty buffer.
-    #[total]
     pub fn new() -> Ring
         ensures { result ≡ 0 }
     {
@@ -27,7 +27,6 @@ impl Ring {
     }
 
     /// How many values it holds.
-    #[total]
     pub fn len(&self) -> usize
         ensures { result ≡ self.now }
         ensures bounded { result ≤ 8 }
@@ -36,7 +35,6 @@ impl Ring {
     }
 
     /// Adds a value at the back. A full buffer refuses it and keeps its length.
-    #[total]
     pub fn push(&mut self, value: u32) -> bool
         ensures room { self.old < 8 → (result ≡ true) × (self.new ≡ self.old + 1) }
         ensures full { self.old ≡ 8 → (result ≡ false) × (self.new ≡ self.old) }
@@ -50,7 +48,6 @@ impl Ring {
     }
 
     /// Removes the value at the front, if there is one.
-    #[total]
     pub fn pop(&mut self) -> Option<u32>
         ensures empty { self.old ≡ 0 → (result ≡ None) × (self.new ≡ self.old) }
         ensures some { self.old > 0 → (result ≢ None) × (self.new + 1 ≡ self.old) }
@@ -66,7 +63,6 @@ impl Ring {
 }
 
 /// The total of eight values. It can't overflow: eight values below 2^32 stay below 2^35.
-#[total]
 pub fn sum(items: &[u32; 8]) -> u64
     ensures { result ≡ specs.sum items.now }
 {
@@ -78,7 +74,6 @@ pub fn sum(items: &[u32; 8]) -> u64
 }
 
 /// Uses the buffer and `sum`, and exits with what they give: a length of 2 and a total of 10.
-#[total]
 fn main() -> u8
     ensures { result ≡ 12 }
 {
@@ -94,7 +89,6 @@ fn main() -> u8
 
 /// Guards the contracts of `push`: they have to speak for every length from 0 to 8.
 #[test]
-#[total]
 fn fills_then_refuses() {
     let mut ring = Ring::new();
     let first = ring.push(1);
@@ -115,7 +109,6 @@ fn fills_then_refuses() {
 
 /// Guards the contracts of `pop`: they have to speak for the last value and for an empty buffer.
 #[test]
-#[total]
 fn empties_then_gives_nothing() {
     let mut ring = Ring::new();
     ring.push(1);
@@ -126,19 +119,54 @@ fn empties_then_gives_nothing() {
     prove! { (last ≢ None) × (emptied ≡ 0) × (nothing ≡ None) × (still_empty ≡ 0) };
 }
 
-/// Guards the bound that `len` promises: nothing else is known about a `Ring` that is passed in.
+// The helpers below restate each contract in full and only call the function. If a contract above is
+// weakened, for any input, the helper's own contract no longer follows from it and the build fails.
+
 #[cfg(test)]
-#[total]
+fn fresh() -> Ring
+    ensures { result ≡ 0 }
+{
+    Ring::new()
+}
+
+#[cfg(test)]
 fn length_of(ring: &Ring) -> usize
-    ensures { result ≤ 8 }
+    ensures same { result ≡ ring.now }
+    ensures bounded { result ≤ 8 }
 {
     ring.len()
 }
 
+#[cfg(test)]
+fn pushes(ring: &mut Ring, value: u32) -> bool
+    ensures room { ring.old < 8 → (result ≡ true) × (ring.new ≡ ring.old + 1) }
+    ensures full { ring.old ≡ 8 → (result ≡ false) × (ring.new ≡ ring.old) }
+{
+    ring.push(value)
+}
+
+#[cfg(test)]
+fn pops(ring: &mut Ring) -> Option<u32>
+    ensures empty { ring.old ≡ 0 → (result ≡ None) × (ring.new ≡ ring.old) }
+    ensures some { ring.old > 0 → (result ≢ None) × (ring.new + 1 ≡ ring.old) }
+{
+    ring.pop()
+}
+
+#[cfg(test)]
+fn total_of(items: &[u32; 8]) -> u64
+    ensures { result ≡ specs.sum items.now }
+{
+    sum(items)
+}
+
+/// Calls each helper once, so that none of them is unused.
 #[test]
-#[total]
-fn any_length_is_at_most_eight() {
-    let ring = Ring::new();
+fn contracts_are_restated() {
+    let mut ring = fresh();
+    pushes(&mut ring, 1);
+    pops(&mut ring);
     let held = length_of(&ring);
-    prove! { held ≤ 8 };
+    let total = total_of(&[0; 8]);
+    prove! { (held ≤ 8) × (total ≡ 0) };
 }

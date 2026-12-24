@@ -6,8 +6,9 @@ There are three kinds of change:
 - A bug in the code. The contracts have to catch it: the build has to fail
   with an open proof goal listed under the function named below, whose name
   is, or ends with, the name given.
-- A weakened contract. The proved tests at the end of src/main.rt have to
-  catch it, in the same way.
+- A weakened contract. The helpers at the end of src/main.rt, which restate
+  each contract, have to catch it, in the same way. The two that `main`
+  relies on are caught there first, since the tests are proved after it.
 - A known limit, marked ACCEPT. Contracts see a `Ring` as its length, so they
   say nothing about which slots hold which values. The build accepts these,
   and the check fails if it ever stops accepting them, since the README would
@@ -15,8 +16,9 @@ There are three kinds of change:
 
 A build that fails for another reason, such as a syntax error, is reported as
 WRONG REASON and fails the check. Before anything is changed, the check also
-requires every function in src/main.rt to be marked `#[total]`, because
-taking that mark away breaks no proof.
+requires src/main.rt to have the line `#![total]` and none of the ways to opt
+a function out of it. Without that line the entry "len never returns" is
+accepted, so the check fails then too.
 
 src/main.rt is restored and the unchanged program is built again at the end,
 also on Ctrl-C, SIGTERM or SIGHUP, so bazel-bin/ring is not left built from a
@@ -75,17 +77,25 @@ BUGS = [
     ("len never returns", "        self.len\n    }", "        loop {}\n    }", ("impl-Ring-len", "loop-smaller")),
     ("push on a full buffer drops a value", "            return false;\n",
      "            self.len = 7;\n            return false;\n", ("impl-Ring-push", "clause-full")),
+    ("contract: new may start at any length", "ensures { result ≡ 0 }\n    {\n        Ring { slots",
+     "ensures { result ≤ 8 }\n    {\n        Ring { slots", ("main", "returns")),
+    ("contract: len may return less", "ensures { result ≡ self.now }", "ensures { result ≤ self.now }",
+     ("main", "returns")),
+    ("contract: len promises no bound", "        ensures bounded { result ≤ 8 }\n", "", ("length_of", "clause-bounded")),
     ("contract: push promises nothing at a length of 7", "ensures room { self.old < 8 →",
-     "ensures room { self.old < 7 →", ("fills_then_refuses", "prove-2")),
+     "ensures room { self.old < 7 →", ("pushes", "clause-room")),
     ("contract: a full push may change the length", "(result ≡ false) × (self.new ≡ self.old) }",
-     "(result ≡ false) × (self.new > 0) }", ("fills_then_refuses", "prove-3")),
+     "(result ≡ false) × (self.new > 0) }", ("pushes", "clause-full")),
     ("contract: a full push may return anything", "self.old ≡ 8 → (result ≡ false) × ", "self.old ≡ 8 → ",
-     ("fills_then_refuses", "prove-3")),
+     ("pushes", "clause-full")),
     ("contract: pop promises nothing for the last value", "ensures some { self.old > 0 →",
-     "ensures some { self.old > 1 →", ("empties_then_gives_nothing", "prove")),
+     "ensures some { self.old > 1 →", ("pops", "clause-some")),
+    ("contract: pop promises nothing for a full buffer", "ensures some { self.old > 0 →",
+     "ensures some { self.old > 0 → self.old < 8 →", ("pops", "clause-some")),
     ("contract: an empty pop may return anything", "self.old ≡ 0 → (result ≡ None) × ", "self.old ≡ 0 → ",
-     ("empties_then_gives_nothing", "prove")),
-    ("contract: len promises no bound", "        ensures bounded { result ≤ 8 }\n", "", ("length_of", "returns")),
+     ("pops", "clause-empty")),
+    ("contract: sum promises nothing for a large total", "    ensures { result ≡ specs.sum items.now }\n{\n    let mut total",
+     "    ensures { specs.sum items.now < 100 → result ≡ specs.sum items.now }\n{\n    let mut total", ("total_of", "returns")),
     ("known limit: pop reads the wrong slot", "let value = self.slots[self.head];", "let value = self.slots[0];", ACCEPT),
     ("known limit: push drops its write", "        self.slots[(self.head + self.len) % 8] = value;\n", "", ACCEPT),
     ("known limit: pop leaves head where it was", "        self.head = (self.head + 1) % 8;\n", "", ACCEPT),
@@ -109,7 +119,7 @@ def build():
 OPEN_GOALS = re.compile(r"error: `([^`]+)` has goals that (?:its tactic doesn't prove|proofs/ doesn't answer)$")
 GOAL = re.compile(r"\s+goal (\S+), line \d+ :")
 SNIPPET = re.compile(r"\d+ \|")
-FUNCTION = re.compile(r"\s*(?:pub )?fn (\w+)")
+OPT_OUTS = ("#[partial]", "total_if", "panics_only_if", "#[unconfined]", "#![total(")
 
 
 def open_goals(output):
@@ -133,21 +143,11 @@ def open_goals(output):
     return goals
 
 
-def unmarked_functions(text):
-    """The names of the functions in a source text that have no `#[total]` above them."""
-    unmarked, marks = [], []
-    for line in text.splitlines():
-        stripped = line.strip()
-        function = FUNCTION.match(line)
-        if function:
-            if "#[total]" not in marks:
-                unmarked.append(function.group(1))
-            marks = []
-        elif stripped.startswith("#["):
-            marks.append(stripped)
-        else:
-            marks = []
-    return unmarked
+def totality_problems(text):
+    """What in a source text stops every function from being total. Comments don't count."""
+    lines = [line.split("//")[0].strip() for line in text.splitlines()]
+    problems = [] if "#![total]" in lines else ["it has no line `#![total]`"]
+    return problems + [f"it uses `{word}`" for word in OPT_OUTS if any(word in line for line in lines)]
 
 
 def verdict(code, output, expected):
@@ -199,9 +199,9 @@ def run(source, bugs, build, print_to=sys.stdout):
 def main():
     for signum in SIGNALS:
         signal.signal(signum, stop)
-    unmarked = unmarked_functions(SOURCE.read_text())
-    if unmarked:
-        sys.exit(f"break_it: these functions in src/main.rt are not marked #[total]: {', '.join(unmarked)}")
+    problems = totality_problems(SOURCE.read_text())
+    if problems:
+        sys.exit(f"break_it: src/main.rt is not total throughout: {'; '.join(problems)}")
     wrong, rebuilt = run(SOURCE, BUGS, build)
     if not rebuilt:
         sys.exit(1)

@@ -21,11 +21,17 @@ correct.
 Only one proof is written by hand: the loop invariant for `sum`, in `proofs/Invariants.antt`. Rattle's
 automatic tactic closes every other goal.
 
-Three test functions at the end of `src/main.rt` are proved by the same build. They use the buffer at
-its edges: filled to 8 and pushed once more, emptied and popped once more, and handed over with
-nothing known but its type. They are there to guard the contracts: if a contract were weakened, say
-to promise nothing about a push at a length of 7, these would no longer prove and the build would
-fail.
+The end of `src/main.rt` holds what guards the contracts themselves, all proved by the same build and
+left out of the program:
+
+- A helper for each function restates its contract in full and only calls it. If a contract is
+  weakened for any input, say to promise nothing about a push at a length of 7, the helper's own
+  contract no longer follows and the build fails.
+- Three test functions use the buffer at its edges: filled to 8 and pushed once more, emptied and
+  popped once more.
+
+The line `#![total]` at the top of `src/main.rt` makes every function total: none panics, and
+each returns.
 
 ## What is not proved
 
@@ -59,14 +65,15 @@ bazel run //:ring.tests.dev   # the same for the test functions
 
 - Twenty-two are bugs in the code. The contracts have to refuse each, with an open goal listed under
   the function it breaks and named after the clause it breaks.
-- Six are weakened contracts. The proved tests have to refuse each.
+- Ten are weakened contracts. The helpers that restate the contracts have to refuse each, or `main`
+  where it relies on the contract itself.
 - Six are examples of "What is not proved". The build accepts them, and the check fails if that ever
   changes, so this README can't drift from the contracts unnoticed.
 
 A build that fails for another reason, such as a syntax error, does not count as a refusal. The check
-also requires every function to be marked `#[total]`, since removing that mark breaks no proof. The
-source file is restored and the unchanged program is built again at the end, also if the check is
-interrupted.
+also requires the line `#![total]` and none of the ways to opt a function out of it; without that line
+the bug "len never returns" is accepted, which fails the check as well. The source file is restored
+and the unchanged program is built again at the end, also if the check is interrupted.
 
 `python3 tools/test_break_it.py` tests the check itself in a few seconds, without a compiler: how it
 reads the compiler's output (against a real refusal kept in `tools/real_refusal.txt`), how it judges

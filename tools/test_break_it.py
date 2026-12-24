@@ -124,12 +124,29 @@ class Table(unittest.TestCase):
         self.assertTrue(any(bug[3] is break_it.ACCEPT for bug in break_it.BUGS))
         self.assertTrue(any(bug[3] is not break_it.ACCEPT for bug in break_it.BUGS))
 
-    def test_every_function_is_marked_total(self):
-        self.assertEqual(break_it.unmarked_functions(break_it.SOURCE.read_text()), [])
+    def test_the_source_is_total_throughout(self):
+        self.assertEqual(break_it.totality_problems(break_it.SOURCE.read_text()), [])
 
-    def test_a_function_without_the_mark_is_found(self):
-        text = "#[total]\npub fn a() {}\n\n/// Doc.\nfn b() {}\n\n    #[test]\n    #[total]\n    fn c() {}\n    pub fn d(&self) {}\n"
-        self.assertEqual(break_it.unmarked_functions(text), ["b", "d"])
+
+class Totality(unittest.TestCase):
+    GOOD = '#![targets("x86_64-linux")]\n#![total]\n\nfn a() {}\n'
+
+    def test_the_crate_mark_alone_is_enough(self):
+        self.assertEqual(break_it.totality_problems(self.GOOD), [])
+
+    def test_a_missing_or_narrower_crate_mark_is_found(self):
+        for text in ("fn a() {}\n", "#[total]\nfn a() {}\n", "// #![total]\nfn a() {}\n", "#![never_panics]\nfn a() {}\n"):
+            self.assertEqual(break_it.totality_problems(text), ["it has no line `#![total]`"], text)
+        self.assertEqual(break_it.totality_problems("#![total(derives)]\nfn a() {}\n"),
+                         ["it has no line `#![total]`", "it uses `#![total(`"])
+
+    def test_each_way_to_opt_out_is_found(self):
+        for word in ("#[partial]", "total_if", "panics_only_if", "#[unconfined]"):
+            for text in (f"{word}\nfn b() {{}}\n", f"fn b()\n    {word} {{ x }}\n{{}}\n", f"{word} fn b() {{}}\n"):
+                self.assertEqual(break_it.totality_problems(self.GOOD + text), [f"it uses `{word}`"], text)
+
+    def test_a_comment_that_names_one_does_not_count(self):
+        self.assertEqual(break_it.totality_problems(self.GOOD + "// no #[partial] here\n/// nor total_if\n"), [])
 
 
 class Run(unittest.TestCase):
@@ -249,10 +266,10 @@ class Main(unittest.TestCase):
         code, printed, _ = self.status((0, False))
         self.assertEqual((code, printed), (1, ""))
 
-    def test_a_function_that_is_not_total_stops_it_before_any_build(self):
-        code, _, calls = self.status((0, True), "#[total]\nfn a() {}\nfn b() {}\n")
+    def test_a_source_that_is_not_total_throughout_stops_it_before_any_build(self):
+        code, _, calls = self.status((0, True), "#![total]\nfn a() {}\n#[partial]\nfn b() {}\n")
         self.assertEqual(calls, 0)
-        self.assertIn("not marked #[total]: b", code)
+        self.assertIn("not total throughout: it uses `#[partial]`", code)
 
     def test_it_catches_the_three_signals(self):
         self.status((0, True))
@@ -266,9 +283,10 @@ FAKE_BAZEL = """#!{python}
 import pathlib, sys, time
 root = pathlib.Path({root!r})
 good = (root / "good.rt").read_text() == (root / "src" / "main.rt").read_text()
+hang = (root / "hang").exists()  # read before the log is written: the test removes it once it sees the line
 with open(root / "log", "a") as log:
     log.write("good\\n" if good else "changed\\n")
-if (root / "hang").exists():
+if hang:
     time.sleep(20)
 sys.exit(0 if good else 1)
 """
@@ -295,6 +313,7 @@ class WholeScript(unittest.TestCase):
         process = subprocess.Popen([sys.executable, str(self.root / "tools" / "break_it.py")],
                                    env={"PATH": str(self.root / path), "PYTHONDONTWRITEBYTECODE": "1"},
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(process.wait)
         self.addCleanup(process.kill)
         return process
 
