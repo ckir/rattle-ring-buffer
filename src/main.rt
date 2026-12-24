@@ -33,6 +33,35 @@ impl Ring {
     {
         self.len
     }
+
+    /// Adds a value at the back. A full buffer refuses it and stays as it was.
+    #[total]
+    pub fn push(&mut self, value: u32) -> bool
+        ensures room { self.old < 8 → (result ≡ true) × (self.new ≡ self.old + 1) }
+        ensures full { self.old ≡ 8 → (result ≡ false) × (self.new ≡ self.old) }
+    {
+        if self.len == 8 {
+            return false;
+        }
+        self.slots[(self.head + self.len) % 8] = value;
+        self.len += 1;
+        true
+    }
+
+    /// Removes the value at the front, if there is one.
+    #[total]
+    pub fn pop(&mut self) -> Option<u32>
+        ensures empty { self.old ≡ 0 → (result ≡ None) × (self.new ≡ self.old) }
+        ensures some { self.old > 0 → (result ≢ None) × (self.new + 1 ≡ self.old) }
+    {
+        if self.len == 0 {
+            return None;
+        }
+        let value = self.slots[self.head];
+        self.head = (self.head + 1) % 8;
+        self.len -= 1;
+        Some(value)
+    }
 }
 
 #[total]
