@@ -105,9 +105,8 @@ keep their shape:
 
 ### The proofs (`proofs/Walk.antt`, `proofs/Lib.antt`)
 
-The texts below built in the scratch copy. Names may change; shapes are expected to stay.
-
-Two lemmas by induction on the number of values walked:
+The texts below built in the scratch copy, with the tests and helpers at 16 in place
+(`//:ring` and `//:ring.tests`, about five seconds). Names may change; shapes are expected to stay.
 
 ```antt
 pub walk_length : (slots : List ℕ) (head n : ℕ) → length (walk slots head n) ≡ n
@@ -117,38 +116,57 @@ walk_length slots head (suc m) = grind (walk_length slots ((head + 1) % 16) m)
 pub walk_push : (slots : List ℕ) (head n value : ℕ)
     → length slots ≡ 16 → head < 16 → n < 16
     → walk (set slots ((head + n) % 16) value) head (suc n) ≡ walk slots head n ++ [ value ]
+walk_push slots head zero value whole inside few = grind (elements, lengths)
+walk_push slots head (suc m) value whole inside few =
+    let next : (head + 1) % 16 < 16 = omega in
+    let fewer : m < 16 = omega in
+    grind (elements, lengths, walk_push slots ((head + 1) % 16) m value whole next fewer)
+
+pub walk_first : (slots : List ℕ) (head n : ℕ) → 0 < n → head < length slots
+    → get_elem? (walk slots head n) 0 ≡ get_elem? slots head
+walk_first slots head zero some inside = absurd (omega only (some))
+walk_first slots head (suc m) some inside = grind (get_elem?-eq-get_or slots 0)
 ```
 
-`walk_length` (needed by `len`, and by everything that speaks of the length): a walk of `n` slots
-gives `n` values. `walk_push` (needed by `push`): writing the slot just past a walk gives the same
-values with the new one at the end. Its recursive step moves `head` one slot on and walks one
-fewer, which is why `head` must be free in the statement.
+Two lemmas by induction on the number of values walked. `walk_length` (needed by `len`, and by
+everything that speaks of the length): a walk of `n` slots gives `n` values. `walk_push` (needed by
+`push`): writing the slot just past a walk gives the same values with the new one at the end. Its
+recursive step moves `head` one slot on and walks one fewer, which is why `head` must be free in
+the statement.
 
-Two small facts by cases, not by induction, for `pop`: when at least one value is held, the first
-value of the walk is the slot at `head` (`walk_first`), and the rest of it is the walk from the next
-slot with one fewer (`walk_rest`).
+One small fact by cases, not by induction, for `pop`: when at least one value is held, the first
+value of the walk is what the slot at `head` holds (`walk_first`). It uses the library lemma
+`get_elem?-eq-get_or` (`antt/lib/native/src/List.antt:219`), which relates the two ways of reading a
+slot.
 
-Wiring, as built in scratch: `pub ruleset default_tactic = (auto, walk_length)` for the crate, and
-`pub ruleset impl-Ring-push-default_tactic = (auto, elements, walk_length, walk_push)` for `push`
-(a function's own rule set replaces the crate's, so `walk_length` is named in both). For `pop`, the tactic did not find the proof from a rule set, so one
-goal (`impl-Ring-pop-returns-clause-some`) is answered by hand in `proofs/Lib.antt`: it names the
-three fields, hands `walk_first` and `walk_rest` their arguments, and uses the library lemma
-`get_elem?-eq-get_or` (`antt/lib/native/src/List.antt:219`) to relate the two ways of reading a
-slot. The builder first tries to make this shorter (for example a rule set that includes that
-library lemma at `slots` and `0`); if nothing shorter builds, the hand answer stays and is explained
-like the lemmas.
+Wiring, as built in scratch, in `proofs/Lib.antt`:
+
+```antt
+pub ruleset default_tactic = (auto, walk_length)
+pub ruleset impl-Ring-push-default_tactic = (auto, walk_length, walk_push)
+pub ruleset impl-Ring-pop-default_tactic = (auto, walk_first)
+```
+
+A function's own rule set replaces the crate's, so `walk_length` is named in two. No goal is
+answered by hand. Measured and left out as unneeded: a lemma for the rest of the walk after `pop`,
+the library's `elements` in the rule sets, and `walk_length` in `pop`'s. (An earlier draft answered
+`pop`'s goal by hand in eleven lines; the builder check asked what that would do to the break-it
+entries for `pop`, and a differently stated `walk_first` made it unnecessary.)
 
 ### What guards the proofs
 
-- **Each inductive lemma is needed.** The break-it check gains entries on `proofs/Walk.antt` that
-  take out the recursive call and nothing else (`walk_push` keeps `elements, lengths`); the build
-  has to fail in that file with the tactic's "found no proof" at the changed lemma, not with any
-  error. Three entries on `proofs/Lib.antt`: `walk_length` out of the crate's rule set (a goal of
-  `len` has to open), `walk_length` out of `push`'s (goals of `push`), `walk_push` out of `push`'s
-  (the goal `room`). All five were measured in scratch on 2026-12-24 and fail as said. This needs
-  the check to accept `proofs/` files as entry targets, which it does not yet (it knows
-  `src/main.rt` and `specs/Lib.antt`); the recovery command in its docstring and the accepted
-  boundary on untried proof changes are updated to match.
+- **Each lemma is needed.** The break-it check gains entries on `proofs/Walk.antt` that take out
+  the recursive call of `walk_length` and of `walk_push` and nothing else (`walk_push` keeps
+  `elements, lengths`); the build has to fail in that file with the tactic's "found no proof" at
+  the changed lemma, not with any error. Four entries on `proofs/Lib.antt`: `walk_length` out of the
+  crate's rule set (a goal of `len` has to open), `walk_length` out of `push`'s (goals of `push`),
+  `walk_push` out of `push`'s (the goal `room`), `walk_first` out of `pop`'s (the goal `some`). All
+  six were measured in scratch on 2026-12-24 and fail as said. The check already takes any file as
+  an entry's target (`tools/break_it.py`, "An entry may name another file to change"); what changes
+  is the recovery command in its docstring, the accepted boundary on untried proof changes, and the
+  test that a proof-file failure is at the changed place.
+- **Entries on `pop` keep expecting its goal.** Measured: with the rule sets above, a `pop` that
+  moves `head` by two opens `returns-clause-some` as today.
 - **The examples** in `proofs/Examples.antt` use a 16-slot list and include a walk that wraps past
   slot 15.
 - **The tests** in `src/main.rt`: fill to 16 and push once more; empty and pop once more; order
@@ -177,8 +195,7 @@ like the lemmas.
 ### Known limits (to state, not to fix)
 
 - The lemmas are for 16. Another capacity needs the same lemmas with another number.
-- `walk_first`, `walk_rest` and the hand answer are not inductions; only `walk_length` and
-  `walk_push` are.
+- `walk_first` is not an induction; `walk_length` and `walk_push` are.
 - The four helper clauses that no entry reads, and the definitions checked by examples, stay as
   recorded in `docs/accepted-boundaries.md`.
 
@@ -194,9 +211,10 @@ like the lemmas.
    lemmas, kept as output to show the owner).
 2. `walk_length`, wired; `len`'s goal closes. Explain it; the owner reads it.
 3. `walk_push`, wired; `push` closes. Explain it; the owner reads it.
-4. `pop`: the two facts and the shortest answer that builds. Explain it; the owner reads it.
-   After this step the build passes and the program exits with 17.
-5. Tests at 16, examples, guarantee.
+4. `walk_first`, wired; `pop` closes. Explain it; the owner reads it.
+   After this step the build passes, tests and helpers included (their numbers changed in step 1),
+   and the program exits with 17.
+5. Examples at 16 slots; guarantee checked.
 6. Break-it: `proofs/` files as targets (tests first), entries for the lemmas, every expectation
    measured; its own tests.
 7. Documents.
@@ -209,7 +227,8 @@ next step, and the readings are collected before step 8.
 ## Left to the builder
 
 - Names of lemmas and of the tag; the wording of comments.
-- Whether `pop`'s goal can be closed more simply than by the hand answer.
+- If a test or helper does not prove at 16 in the real build (it did in scratch): add the needed
+  lemma to that function's rule set; a new handwritten proof is reported to the owner first.
 - The exact new entries, their texts and expected results (measured, not predicted).
 - How `tools/break_it.py` names and restores a third and fourth file.
 
@@ -226,3 +245,6 @@ next step, and the readings are collected before step 8.
   lists of places that say 8 in the code, the README and the boundaries; the reliance on the
   tactic's limit; a stronger test of goal 3. The order of `walk_push`'s parameters as written here
   (`head n value`) was built and passes.
+- Builder check (fresh reader): asked what a hand answer for `pop` does to the break-it entries
+  that expect `pop`'s goal, and whether tests and helpers prove at 16. Both measured: `pop` now
+  closes from a rule set, and the full file with a 17-push test builds.
