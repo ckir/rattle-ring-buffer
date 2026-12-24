@@ -10,10 +10,11 @@ correct.
 
 - **The buffer's invariant** (`head < 8` and `len ≤ 8`) holds after every operation.
 - **Every function is total**: no panic, no arithmetic overflow, no out-of-bounds index, and it ends.
-- **`push`** adds one to the length and returns `true` when there is room, and changes nothing and
-  returns `false` when the buffer is full.
-- **`pop`** returns `None` and changes nothing when the buffer is empty, and otherwise returns a value
-  and takes one off the length.
+- **`push`** adds one to the length and returns `true` when there is room, and returns `false` and
+  leaves the length as it was when the buffer is full.
+- **`pop`** returns `None` and leaves the length as it was when the buffer is empty, and otherwise
+  returns a value and takes one off the length.
+- **`len`** returns the length, which is at most 8.
 - **`sum`** returns the mathematical total of its eight items, as defined in `specs/Lib.antt`.
 - **`main`** exits with status 12: a length of 2 plus a total of 10.
 
@@ -22,9 +23,15 @@ automatic tactic closes every other goal.
 
 ## What is not proved
 
-Contracts see a `Ring` as its length only. So nothing says *which* value `pop` returns or where `push`
-stores it: a `pop` that read the wrong slot would still verify. Modelling the contents as a list is
-the planned next step.
+Contracts see a `Ring` as its length only, so they say nothing about the slots or about where the
+front is. All of these would still verify:
+
+- a `pop` that returns the value of the wrong slot, or leaves the front where it was;
+- a `push` that never stores its value;
+- a `push` on a full buffer, or a `pop` on an empty one, that changes the slots or the front.
+
+The code does none of these, but that is checked by reading it and not by the build. Modelling the
+contents as a list would close this, and is the planned next step.
 
 ## Building
 
@@ -40,9 +47,14 @@ bazel run //:ring.dev   # quick recheck while editing; prints any open goals
 
 ## The break-it check
 
-`python3 tools/break_it.py` puts one bug at a time into `src/main.rt` and builds. Eight bugs are
-refused by the build. A ninth, the wrong-slot `pop` described above, is accepted, which is the known
-limit shown on purpose.
+`python3 tools/break_it.py` puts one bug at a time into `src/main.rt` and builds.
+
+- Fourteen bugs have to be refused, each with an open goal in the function and clause it breaks. A
+  build that fails for another reason, such as a syntax error, does not count.
+- Five more are the cases listed under "What is not proved". The build accepts them, and the check
+  fails if that ever changes, so this README can't drift from the contracts unnoticed.
+
+The source file is restored after each bug, and the unchanged program is built again at the end.
 
 ## Layout
 
@@ -50,6 +62,7 @@ limit shown on purpose.
 - `specs/Lib.antt`: the definition of `sum` that the contract refers to.
 - `proofs/Invariants.antt`: the loop invariant for `sum`.
 - `proofs/Lib.antt`: names the automatic tactic.
+- `tools/break_it.py`: the break-it check.
 - `docs/superpowers/specs/`: the design.
 
 ## License

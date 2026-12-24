@@ -30,11 +30,12 @@ impl Ring {
     #[total]
     pub fn len(&self) -> usize
         ensures { result ≡ self.now }
+        ensures bounded { result ≤ 8 }
     {
         self.len
     }
 
-    /// Adds a value at the back. A full buffer refuses it and stays as it was.
+    /// Adds a value at the back. A full buffer refuses it and keeps its length.
     #[total]
     pub fn push(&mut self, value: u32) -> bool
         ensures room { self.old < 8 → (result ≡ true) × (self.new ≡ self.old + 1) }
