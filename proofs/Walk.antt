@@ -1,7 +1,7 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use List, [], length, refl, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌
 from Rattle.ring.specs use walk
-from native.List use elements, set
+from native.List use elements, get_elem?, get_elem?-eq-get_or, set
 
 -- Facts about `walk` that the build cannot find by itself once the buffer has sixteen slots.
 -- Each is explained line by line in docs/proofs-explained.md.
@@ -22,3 +22,11 @@ walk_push slots head (suc m) value whole inside few =
     let next : (head + 1) % 16 < 16 = omega in
     let fewer : m < 16 = omega in
     grind (elements, walk_push slots ((head + 1) % 16) m value whole next fewer)
+
+-- With at least one value held, the first value of the walk is what the slot at `head` holds.
+-- By cases, not by induction: a walk of nothing can't happen here, and a walk of one or more starts
+-- with that slot. The library lemma says that the two ways of reading a slot agree.
+pub walk_first : (slots : List ℕ) (head n : ℕ) → 0 < n → head < length slots
+    → get_elem? (walk slots head n) 0 ≡ get_elem? slots head
+walk_first slots head zero some inside = absurd omega
+walk_first slots head (suc m) some inside = grind (get_elem?-eq-get_or slots 0)
