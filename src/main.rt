@@ -1,5 +1,40 @@
 #![targets("x86_64-linux")]
 
+//! A ring buffer of eight `u32` values. Contracts see a `Ring` as its length.
+
+use core::marker::Model;
+
+#[derive(Drop)]
+pub struct Ring {
+    slots: [u32; 8],
+    head: usize,
+    len: usize,
+    ghost within: { head < 8 × len ≤ 8 },
+}
+
+impl Model for Ring {
+    ghost Value = { ℕ };
+    ghost Ring = { λ slots head len. len };
+}
+
+impl Ring {
+    /// An empty buffer.
+    #[total]
+    pub fn new() -> Ring
+        ensures { result ≡ 0 }
+    {
+        Ring { slots: [0; 8], head: 0, len: 0 }
+    }
+
+    /// How many values it holds.
+    #[total]
+    pub fn len(&self) -> usize
+        ensures { result ≡ self.now }
+    {
+        self.len
+    }
+}
+
 #[total]
 fn main() -> u8
     ensures { result ≡ 0 }
