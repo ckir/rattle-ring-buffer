@@ -1,0 +1,224 @@
+# Second project: a ring buffer whose contracts know its contents
+
+Date: 2026-12-24. Status: draft, waiting for the owner's approval.
+
+## Intent
+
+The first project proved a ring buffer of eight `u32` whose contracts see only its length. Nothing in it
+says which value `pop` returns or where `push` stores one (`docs/accepted-boundaries.md`, "Buffer contents
+are not specified"). This project closes that: the contracts see a `Ring` as the list of its values, front
+first. It is the owner's second Rattle project, and learning is the point: one proof by induction, written
+by hand and understood.
+
+## Goals
+
+1. `push` with room states `self.new ≡ self.old ++ [ value ]`. `pop` on a buffer that holds something
+   returns its first value and leaves the rest. `len` is the length of the list.
+2. `bazel build //:ring` exits 0 under `#![total]`, and the program is run and its exit status checked.
+3. Of the six "known limit" entries in `tools/break_it.py`, five are refused by the build. The sixth,
+   "an empty pop moves head", stays accepted and is explained (see Design, "The six known limits").
+4. The owner can explain the one handwritten lemma line by line.
+5. Wrong changes to `specs/Lib.antt` are tried by the break-it check and refused.
+6. What the build claims for `main` is pinned in `proofs/Guarantee.antt`.
+
+## Non-goals
+
+- A capacity other than 8, or a generic one. See Constraints for why 8 matters.
+- An element type other than `u32`.
+- `std`, the heap, IO, threads, raw pointers.
+- More operations (`push_front`, `pop_back`, `peek`, iteration).
+- Trying wrong changes to `proofs/`. A proof that is wrong fails the build by itself
+  (`rattle/docs/THREAT_MODEL.md:3`), so there is no class of wrong proof that builds.
+- A second package beside the first. The owner ruled: replace in place.
+
+## Anti-goals
+
+- A contract weakened, or a `requires` added, to get a proof through.
+- `proved = False`, `unproved`, or `axioms`.
+- A lemma the owner cannot explain, even if it checks.
+- Calling "an empty pop moves head" refused by adding a contract about `head` that no caller can observe.
+
+## Constraints
+
+- Same repository and Bazel module as the first project, Bazel 9.3.1, Rattle commit `3237c1496`, core
+  library only.
+- The automatic proofs of `len` and `pop` depend on the capacity being at most 8. Rattle's tactic splits
+  a number into cases when it is known to be no more than 8
+  (`antt/crates/antt-tactics/src/grind/returns.rs:38`, `FEW`), which lets it unfold the walk below to its
+  end. With a capacity of 9 or more those two would need lemmas of their own. The README has to say so.
+- The first project's last commit, `36b530a`, gets the tag `lengths-only` before any file changes, so the
+  first version stays one click away.
+
+## Approaches
+
+Measured with a probe in a scratch copy (both models written out with the contracts below, no lemmas):
+
+- **A. Rotate, then take**: `take len (drop head slots ++ take head slots)`, the shape of Rattle's own
+  deque (`rattle/library/std/specs/Collections/Ring.antt:22`). The build left two goals open: `push`
+  with room, and `pop` with something in it.
+- **B. Walk from the front** (chosen): a recursive definition. The build left one goal open: `push` with
+  room. `len` and `pop` proved automatically; breaking `pop` (wrong slot, head not moved) or `len`
+  (returns 0) was refused.
+- Stating the order by index with the model left as a length: not possible, the model hides the fields
+  from callers (`rattle/docs/GUIDE.md:139`).
+- A layout that never wraps: gives up the ring.
+- Reusing the lemmas of Rattle's deque: a library's `proofs/` cannot be imported
+  (`skills/rattle/references/lemmas.md:158`).
+
+Claude and agy first leaned to A. The probe changed that: B leaves half the handwritten work, and the
+work it leaves is an induction, which is what the owner has not yet done in Rattle. agy withdrew its
+recommendation of A. Not measured: that the remaining goal needs exactly one lemma.
+
+## Design
+
+### Decided by the owner
+
+- Replace the first project's files in place; tag `36b530a` as `lengths-only`.
+- Add `proofs/Guarantee.antt`.
+- The model is B, the walk.
+
+### The model (`specs/Lib.antt`, beside `sum`)
+
+```antt
+-- The values in a ring, front first: the slot at `head`, then the walk from the next slot.
+abbrev pub walk : List ℕ → (head len : ℕ) → List ℕ
+walk _ _ zero = []
+walk slots head (suc n) = get_or slots head 0 ∷ walk slots ((head + 1) % 8) n
+```
+
+`src/main.rt`: `ghost Value = { List ℕ }` and `ghost Ring = { λ slots head len. specs.walk slots head len }`.
+The struct, its invariant `head < 8 × len ≤ 8`, and every function body stay as they are.
+
+### The contracts
+
+| Function | Contract |
+|---|---|
+| `new` | `result ≡ []` |
+| `len` | `result ≡ length self.now`; `bounded`: `result ≤ 8` |
+| `push`, `room` | `length self.old < 8 → (result ≡ true) × (self.new ≡ self.old ++ [ value ])` |
+| `push`, `full` | `length self.old ≡ 8 → (result ≡ false) × (self.new ≡ self.old)` |
+| `pop`, `empty` | `length self.old ≡ 0 → (result ≡ None) × (self.new ≡ self.old)` |
+| `pop`, `some` | `length self.old > 0 → (result ≡ get_elem? self.old 0) × (self.new ≡ drop 1 self.old)` |
+| `sum` | unchanged |
+
+`get_elem?` comes in with `ghost { from native.List use get_elem? };`, as in the probe.
+
+### The one handwritten proof
+
+The open goal is `impl-Ring-push`, `returns-clause-room`. The fact it needs, as a lemma in `proofs/`:
+
+```antt
+-- Storing at the slot just past the walk makes the walk one longer, with that value last.
+walk_push : (slots : List ℕ) (n head value : ℕ)
+    → length slots ≡ 8 → head < 8 → n < 8
+    → walk (set slots ((head + n) % 8) value) head (suc n) ≡ walk slots head n ++ [ value ]
+```
+
+By induction on `n`, with `head` left general so that the step can use it at `(head + 1) % 8`. The step
+also needs that the stored slot is not the front one when `n > 0` (`(head + suc n) % 8 ≢ head` for
+`n < 7`). The goal's answer then applies the lemma at the function's `head` and `len`, bridging `len + 1`
+and `suc len`. The exact statement may change while proving; its meaning may not.
+
+The owner writes this proof or has Claude write it and explain it line by line, as with the invariant in
+the first project. Their choice at that point.
+
+If the induction does not go through in two sessions: stop, report the open goal and what was tried, and
+ask. Do not weaken `push`'s contract.
+
+### `main` (Claude's call)
+
+`main` shows the order, which the first project could not: push 5, 6 and 7, pop once, and exit with the
+value popped plus the length plus the total of `sum`: `result ≡ 17` (5 + 2 + 10). If the automatic tactic
+does not close `main` with the popped value in it, keep `result ≡ 12` and show the order in a proved
+`#[test]` instead. Either way the README states the exit status that is checked.
+
+### The helpers and tests at the end of `src/main.rt` (Claude's call)
+
+The five helpers that restate each contract are rewritten to the contracts above. The two edge tests stay
+(fill to 8 and push once more; empty and pop once more), with their claims in terms of `len` as now, plus
+one new test of order: push 1, 2, 3 and pop three times gives 1, 2, 3.
+
+### Guarding `specs/Lib.antt`
+
+A new `proofs/Examples.antt` holds worked examples proved by `refl`, each a spec applied to fixed values:
+
+- `walk [10, 11, 12, 13, 14, 15, 16, 17] 6 3 ≡ [16, 17, 10]` (wraps)
+- `walk [10, 11, 12, 13, 14, 15, 16, 17] 0 8 ≡` the whole list
+- `walk` of any slots with length 0 `≡ []`
+- `sum [1, 2, 3, 4, 0, 0, 0, 0] ≡ 10`, and `sum [] ≡ 0`
+
+It is wired in from `proofs/Lib.antt` the way `rattle/tests/programs/set/app/proofs/Lib.antt` wires in
+its `Guarantee` (a `mod` line). If `refl` does not compute through `% 8` or `get_or`, use the smallest
+tactic that does and say which in the file.
+
+### `proofs/Guarantee.antt`
+
+States what the build claims for `main` and holds by `refl`, after
+`rattle/tests/programs/set/app/proofs/Guarantee.antt:14-22`: no IO, the exit status, `may_panic = false`,
+`total = some usual_assumptions`, `detaches = false`, `limit = none`. It stops compiling if `main` loses a
+mark or a clause. The text check `totality_problems` in `tools/break_it.py` stays as the earlier, clearer
+message; the per-function entries stay as the guard for the other functions.
+
+### The break-it check
+
+- Each entry may name the file it changes; the default stays `src/main.rt`. Every file an entry touched
+  is restored at the end, under the same rules as now (also on a signal).
+- New entries change `specs/Lib.antt`: `walk` steps by 2; `walk` always reads slot 0; `walk` of length
+  0 is not empty; `sum` drops an item; `sum` of the empty list is 1. Each has to be refused, by an
+  example in `proofs/Examples.antt` or by a contract. (The default `0` that `walk` passes to `get_or` is
+  not an entry: every index it reads is below 8, so no caller can see the default.)
+- The 32 code-bug entries stay. Their expected goals are measured again, since the clauses changed.
+- The 10 contract entries are rewritten against the new contracts, one per clause or conjunct, and still
+  expect a goal of a restating helper (or of `main`, where `main` catches it first).
+- One entry weakens `main`'s own contract in `src/main.rt` (`result ≡ 17` to `result ≤ 17`), which no
+  proof goal objects to; only `proofs/Guarantee.antt` can refuse it. That failure is not an open-goal
+  error, so the check gains a second accepted reason, "the named proof file fails to check", matched on
+  the file's name in the error. Measure the error text first and pin it with a unit test, as
+  `tools/real_refusal.txt` does for the first reason.
+- `tools/test_break_it.py` gains tests for entries that name a file, and for restoring several files.
+
+### The six known limits
+
+| Entry today | After |
+|---|---|
+| pop reads the wrong slot | refused (`impl-Ring-pop`, clause `some`) — measured in the probe |
+| pop leaves head where it was | refused (`impl-Ring-pop`, clause `some`) — measured |
+| a full push wipes the slots | refused (`impl-Ring-push`, clause `full`) — measured |
+| push drops its write | refused (`impl-Ring-push`, clause `room`) — expected, to be measured |
+| a push with room wipes the other slots | refused (`impl-Ring-push`, clause `room`) — expected, to be measured |
+| an empty pop moves head | accepted, and no longer a limit: an empty ring's contents are `[]` wherever `head` points, so no caller can tell. It stays as an entry that must be accepted, relabelled, so the README cannot drift. |
+
+### Documents
+
+- `README.md`: "What is proved" and "What is not proved" rewritten; the capacity caveat; the new exit
+  status; the counts of entries.
+- `docs/accepted-boundaries.md`: remove "Buffer contents are not specified"; narrow "Wrong changes outside
+  `src/main.rt` are not tried" to what is left (`BUILD.bazel`, `MODULE.bazel`, and why `proofs/` needs no
+  entries); add the capacity caveat.
+
+## Order of work
+
+1. Tag `36b530a` as `lengths-only` and push the tag.
+2. The model and the contracts, with `push`'s `room` clause cut to `result ≡ true` for the moment, so the
+   build passes and everything automatic is seen to be automatic. `main`, helpers and tests updated.
+3. The lemma and the goal's answer; restore `push`'s full clause. Build passes.
+4. `proofs/Examples.antt` and `proofs/Guarantee.antt`.
+5. The break-it check: entries per file, the spec entries, the rewritten contract entries, the flipped
+   known limits, the Guarantee entry; its unit tests.
+6. README and accepted boundaries.
+7. Code review rounds until clean, then the test audit, as for the first project.
+
+Step 2 must not be committed as finished work: a commit with the cut clause says so in its message, and
+step 3 follows before anything is called done.
+
+## Left to the builder
+
+- The exact proof of `walk_push`, and whether it needs helper lemmas (a modular fact about `% 8`, the
+  `suc`/`+ 1` bridge).
+- The expected goal name of every entry, by measurement.
+- The exact text of `proofs/Examples.antt` and `proofs/Guarantee.antt`, checked against the generated
+  names the compiler prints.
+
+## Stand-downs
+
+None yet. Anything discarded below the floor during review is listed here.
