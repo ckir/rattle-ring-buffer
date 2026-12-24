@@ -1,6 +1,7 @@
 # First Rattle project: a verified ring buffer
 
-Date: 2026-12-24. Status: approved by the owner on 2026-12-24 and built.
+Date: 2026-12-24. Status: approved by the owner on 2026-12-24 and built. The code it describes is at
+the tag `lengths-only`; `2026-12-24-ring-contents-design.md` beside this file is the design that followed.
 
 This is the design as it was approved. The code has moved on since, mainly in how it is checked: see
 `README.md` for what the repository holds now, and `docs/accepted-boundaries.md` for what is left out.
