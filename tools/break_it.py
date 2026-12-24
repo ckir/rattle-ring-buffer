@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The break-it check: puts one wrong change at a time into src/main.rt and builds.
+"""The break-it check: puts one wrong change at a time into the program and builds.
 
-There are three kinds of change:
+There are five kinds of change:
 
 - A bug in the code. The contracts have to catch it: the build has to fail
   with an open proof goal listed under the function named below, whose name
@@ -9,10 +9,15 @@ There are three kinds of change:
 - A weakened contract. The helpers at the end of src/main.rt, which restate
   each contract, have to catch it, in the same way. The two that `main`
   relies on are caught there first, since the tests are proved after it.
-- A known limit, marked ACCEPT. Contracts see a `Ring` as its length, so they
-  say nothing about which slots hold which values. The build accepts these,
-  and the check fails if it ever stops accepting them, since the README would
-  then be out of date.
+- A wrong spec, in specs/Lib.antt. The worked examples in proofs/Examples.antt
+  have to catch it: the build has to report an error placed in that file. If
+  the examples are emptied or removed, these entries are no longer refused for
+  that reason, and the check fails.
+- A weakened contract of `main`. No proof goal objects to it; the claim in
+  proofs/Guarantee.antt has to, in the same way.
+- A change that no caller can see, marked ACCEPT: an empty buffer holds
+  nothing wherever its `head` points. The build accepts it, and the check
+  fails if it ever stops, since the README would then be out of date.
 
 A build that fails for another reason, such as a syntax error, is reported as
 WRONG REASON and fails the check.
@@ -48,15 +53,23 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "src" / "main.rt"
 ACCEPT = None
+FILE = "file"
+MAIN_RT = "src/main.rt"
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 PUSH_BODY = "        self.slots[(self.head + self.len) % 8] = value;\n        self.len += 1;\n        true\n"
 
-# (name, text to find exactly once, replacement, (function, goal) or ACCEPT)
+POP_MATCH = "    let first = match ring.pop() {\n        Some(value) => value,\n        None => 0,\n    };\n"
+RETURNS = "    (first as u64 + held as u64 + total) as u8"
+EXAMPLES = (FILE, "proofs/Examples.antt")
+SPECS = "specs/Lib.antt"
+
+# (name, text to find exactly once, replacement, expected[, file]). The file is src/main.rt unless given.
+# expected is (function, goal), or (FILE, a proof file that has to fail), or ACCEPT.
 BUGS = [
     ("new starts with a length of 1", "head: 0, len: 0 }", "head: 0, len: 1 }", ("impl-Ring-new", "returns")),
     ("len always returns 0", "        self.len\n    }", "        0\n    }", ("impl-Ring-len", "returns")),
-    ("len returns more than 8", "        self.len\n    }", "        9\n    }", ("impl-Ring-len", "clause-bounded")),
+    ("len returns more than 8", "        self.len\n    }", "        9\n    }", ("impl-Ring-len", "returns")),
     ("push without the full check", "        if self.len == 8 {\n            return false;\n        }\n", "",
      ("impl-Ring-push", "invariant_of-self")),
     ("push index without wrapping", "self.slots[(self.head + self.len) % 8] = value;",
@@ -68,10 +81,28 @@ BUGS = [
      ("impl-Ring-push", "clause-full")),
     ("push on a full buffer empties it", "            return false;\n",
      "            self.len = 0;\n            return false;\n", ("impl-Ring-push", "clause-full")),
+    ("push on a full buffer drops a value", "            return false;\n",
+     "            self.len = 7;\n            return false;\n", ("impl-Ring-push", "clause-full")),
+    ("push on a full buffer wipes the slots", "            return false;\n",
+     "            self.slots = [0; 8];\n            self.head = 0;\n            return false;\n",
+     ("impl-Ring-push", "clause-full")),
+    ("push drops its write", "        self.slots[(self.head + self.len) % 8] = value;\n", "",
+     ("impl-Ring-push", "returns-clause-room")),
+    ("push stores another value", "self.slots[(self.head + self.len) % 8] = value;",
+     "self.slots[(self.head + self.len) % 8] = 0;", ("impl-Ring-push", "returns-clause-room")),
+    ("push stores at the front", "self.slots[(self.head + self.len) % 8] = value;",
+     "self.slots[self.head] = value;", ("impl-Ring-push", "returns-clause-room")),
+    ("push with room wipes the other slots", "        self.slots[(self.head + self.len) % 8] = value;\n",
+     "        self.slots = [0; 8];\n        self.head = 0;\n        self.slots[0] = value;\n",
+     ("impl-Ring-push", "returns-clause-room")),
     ("pop that keeps len", "        self.len -= 1;\n", "", ("impl-Ring-pop", "returns-clause-some")),
     ("pop advances head without wrapping", "        self.head = (self.head + 1) % 8;\n",
      "        self.head = self.head + 1;\n", ("impl-Ring-pop", "invariant_of-self")),
     ("pop removes a value but returns None", "        Some(value)\n", "        None\n",
+     ("impl-Ring-pop", "returns-clause-some")),
+    ("pop reads the wrong slot", "let value = self.slots[self.head];", "let value = self.slots[0];",
+     ("impl-Ring-pop", "returns-clause-some")),
+    ("pop leaves head where it was", "        self.head = (self.head + 1) % 8;\n", "",
      ("impl-Ring-pop", "returns-clause-some")),
     ("pop on an empty buffer returns a value", "            return None;\n", "            return Some(0);\n",
      ("impl-Ring-pop", "clause-empty")),
@@ -82,54 +113,64 @@ BUGS = [
      "        total += x as u64;\n        total += x as u64;\n", ("sum", "loop-x-preserved")),
     ("sum returns 0", "    total\n}", "    0\n}", ("sum", "returns")),
     ("main with one push removed", "    ring.push(7);\n", "", ("main", "returns")),
-    ("main without its pop", "    ring.pop();\n    let held", "    let held", ("main", "returns")),
+    ("main pushes in another order", "    ring.push(5);\n    ring.push(6);\n", "    ring.push(6);\n    ring.push(5);\n",
+     ("main", "returns")),
+    ("main without its pop", POP_MATCH, "    let first = 5;\n", ("main", "returns")),
     ("main sums other items", "sum(&[1, 2, 3, 4, 0, 0, 0, 0])", "sum(&[1, 2, 3, 5, 0, 0, 0, 0])", ("main", "returns")),
     ("new never returns", "        Ring { slots: [0; 8], head: 0, len: 0 }", "        loop {}",
      ("impl-Ring-new", "loop-smaller")),
     ("len never returns", "        self.len\n    }", "        loop {}\n    }", ("impl-Ring-len", "loop-smaller")),
     ("push never returns", "        self.len += 1;\n        true", "        self.len += 1;\n        loop {}",
      ("impl-Ring-push", "loop-smaller")),
-    ("pop never returns", "        Some(value)", "        loop {}", ("impl-Ring-pop", "loop-smaller")),
+    ("pop never returns", "        Some(value)\n    }", "        loop {}\n    }", ("impl-Ring-pop", "loop-smaller")),
     ("sum may panic", "    total\n}", "    if total > 0 {\n        panic!();\n    }\n    total\n}",
      ("sum", "panic!abort-allowed")),
-    ("main never returns", "    (held as u64 + total) as u8", "    loop {}", ("main", "loop-smaller")),
+    ("main never returns", RETURNS, "    loop {}", ("main", "loop-smaller")),
     ("new panics", "        Ring { slots: [0; 8], head: 0, len: 0 }", "        panic!()",
      ("impl-Ring-new", "panic!abort-allowed")),
     ("len panics", "        self.len\n    }", "        panic!()\n    }", ("impl-Ring-len", "panic!abort-allowed")),
     ("push panics", "        self.len += 1;\n        true", "        self.len += 1;\n        panic!()",
      ("impl-Ring-push", "panic!abort-allowed")),
-    ("pop panics", "        Some(value)", "        panic!()", ("impl-Ring-pop", "panic!abort-allowed")),
-    ("main panics", "    (held as u64 + total) as u8", "    panic!()", ("main", "panic!abort-allowed")),
-    ("push on a full buffer drops a value", "            return false;\n",
-     "            self.len = 7;\n            return false;\n", ("impl-Ring-push", "clause-full")),
-    ("contract: new may start at any length", "ensures { result ≡ 0 }\n    {\n        Ring { slots",
-     "ensures { result ≤ 8 }\n    {\n        Ring { slots", ("main", "returns")),
-    ("contract: len may return less", "ensures { result ≡ self.now }", "ensures { result ≤ self.now }",
+    ("pop panics", "        Some(value)\n    }", "        panic!()\n    }", ("impl-Ring-pop", "panic!abort-allowed")),
+    ("main panics", RETURNS, "    panic!()", ("main", "panic!abort-allowed")),
+    ("contract: new may hold anything", "ensures { result ≡ [] }\n    {\n        Ring { slots",
+     "ensures { length result ≤ 8 }\n    {\n        Ring { slots", ("main", "returns")),
+    ("contract: len may return less", "ensures { result ≡ length self.now }", "ensures { result ≤ length self.now }",
      ("main", "returns")),
     ("contract: len promises no bound", "        ensures bounded { result ≤ 8 }\n", "", ("length_of", "clause-bounded")),
-    ("contract: push promises nothing at a length of 7", "ensures room { self.old < 8 →",
-     "ensures room { self.old < 7 →", ("pushes", "clause-room")),
-    ("contract: a full push may change the length", "(result ≡ false) × (self.new ≡ self.old) }",
-     "(result ≡ false) × (self.new > 0) }", ("pushes", "clause-full")),
-    ("contract: a full push may return anything", "self.old ≡ 8 → (result ≡ false) × ", "self.old ≡ 8 → ",
+    ("contract: push promises nothing at a length of 7", "ensures room { length self.old < 8 →",
+     "ensures room { length self.old < 7 →", ("pushes", "clause-room")),
+    ("contract: a push with room may return anything", "length self.old < 8 → (result ≡ true) × ",
+     "length self.old < 8 → ", ("pushes", "clause-room")),
+    ("contract: a push with room promises only the new length", "(self.new ≡ self.old ++ [ value ]) }",
+     "(length self.new ≡ length self.old + 1) }", ("main", "returns")),
+    ("contract: a full push may change the contents", "(result ≡ false) × (self.new ≡ self.old) }",
+     "(result ≡ false) × (length self.new ≡ length self.old) }", ("pushes", "clause-full")),
+    ("contract: a full push may return anything", "length self.old ≡ 8 → (result ≡ false) × ", "length self.old ≡ 8 → ",
      ("pushes", "clause-full")),
-    ("contract: pop promises nothing for the last value", "ensures some { self.old > 0 →",
-     "ensures some { self.old > 1 →", ("pops", "clause-some")),
-    ("contract: pop promises nothing for a full buffer", "ensures some { self.old > 0 →",
-     "ensures some { self.old > 0 → self.old < 8 →", ("pops", "clause-some")),
-    ("contract: an empty pop may return anything", "self.old ≡ 0 → (result ≡ None) × ", "self.old ≡ 0 → ",
+    ("contract: pop promises nothing for the last value", "ensures some { length self.old > 0 →",
+     "ensures some { length self.old > 1 →", ("pops", "clause-some")),
+    ("contract: pop promises nothing for a full buffer", "ensures some { length self.old > 0 →",
+     "ensures some { length self.old > 0 → length self.old < 8 →", ("pops", "clause-some")),
+    ("contract: pop may return any value", "(result ≡ get_elem? self.old 0) × ", "(result ≢ None) × ",
+     ("main", "returns")),
+    ("contract: pop promises only the new length", "× (self.new ≡ drop 1 self.old) }",
+     "× (length self.new + 1 ≡ length self.old) }", ("pops", "clause-some")),
+    ("contract: an empty pop may return anything", "length self.old ≡ 0 → (result ≡ None) × ", "length self.old ≡ 0 → ",
+     ("pops", "clause-empty")),
+    ("contract: an empty pop may change the buffer", "(result ≡ None) × (self.new ≡ self.old) }", "(result ≡ None) }",
      ("pops", "clause-empty")),
     ("contract: sum promises nothing for a large total", "    ensures { result ≡ specs.sum items.now }\n{\n    let mut total",
      "    ensures { specs.sum items.now < 100 → result ≡ specs.sum items.now }\n{\n    let mut total", ("total_of", "returns")),
-    ("known limit: pop reads the wrong slot", "let value = self.slots[self.head];", "let value = self.slots[0];", ACCEPT),
-    ("known limit: push drops its write", "        self.slots[(self.head + self.len) % 8] = value;\n", "", ACCEPT),
-    ("known limit: pop leaves head where it was", "        self.head = (self.head + 1) % 8;\n", "", ACCEPT),
-    ("known limit: a full push wipes the slots", "            return false;\n",
-     "            self.slots = [0; 8];\n            self.head = 0;\n            return false;\n", ACCEPT),
-    ("known limit: an empty pop moves head", "            return None;\n",
+    ("contract: main may exit with less", "    ensures { result ≡ 17 }", "    ensures { result ≤ 17 }",
+     (FILE, "proofs/Guarantee.antt")),
+    ("spec: walk steps by 2", "((head + 1) % 8) n", "((head + 2) % 8) n", EXAMPLES, SPECS),
+    ("spec: walk always reads slot 0", "get_or slots head 0 ∷", "get_or slots 0 0 ∷", EXAMPLES, SPECS),
+    ("spec: a walk of length 0 is not empty", "walk _ _ zero = []", "walk slots _ zero = slots", EXAMPLES, SPECS),
+    ("spec: sum drops an item", "sum (x ∷ rest) = x + sum rest", "sum (x ∷ rest) = sum rest", EXAMPLES, SPECS),
+    ("spec: sum of nothing is 1", "sum [] = 0", "sum [] = 1", EXAMPLES, SPECS),
+    ("not observable: an empty pop moves head", "            return None;\n",
      "            self.head = (self.head + 1) % 8;\n            return None;\n", ACCEPT),
-    ("known limit: a push with room wipes the other slots", "        self.slots[(self.head + self.len) % 8] = value;\n",
-     "        self.slots = [0; 8];\n        self.head = 0;\n        self.slots[0] = value;\n", ACCEPT),
 ]
 
 
@@ -142,8 +183,6 @@ def build():
 
 
 ERROR = re.compile(r"error:")
-FILE = "file"
-MAIN_RT = "src/main.rt"
 
 
 def parts(bug):

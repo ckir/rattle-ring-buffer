@@ -170,6 +170,12 @@ class Table(unittest.TestCase):
         self.assertTrue(any(bug[3] is break_it.ACCEPT for bug in break_it.BUGS))
         self.assertTrue(any(bug[3] is not break_it.ACCEPT for bug in break_it.BUGS))
 
+    def test_the_spec_and_the_guarantee_have_entries(self):
+        expected = [bug[3] for bug in break_it.BUGS if bug[3] and bug[3][0] == break_it.FILE]
+        self.assertGreaterEqual(expected.count((break_it.FILE, "proofs/Examples.antt")), 5)
+        self.assertEqual(expected.count((break_it.FILE, "proofs/Guarantee.antt")), 1)
+        self.assertTrue(all(break_it.parts(bug)[4] == "specs/Lib.antt" for bug in break_it.BUGS if bug[0].startswith("spec:")))
+
     def test_the_source_is_total_throughout(self):
         self.assertEqual(break_it.totality_problems(break_it.SOURCE.read_text()), [])
 
@@ -395,6 +401,9 @@ import pathlib, sys, time
 root = pathlib.Path({root!r})
 good = all((root / "good" / file).read_text() == (root / file).read_text() for file in {files!r})
 hang = (root / "hang").exists()  # read before the log is written: the test removes it once it sees the line
+if (root / "hang_on").exists() and (root / "hang_on").read_text() in {files!r}:
+    file = (root / "hang_on").read_text()
+    hang = (root / "good" / file).read_text() != (root / file).read_text()
 with open(root / "log", "a") as log:
     log.write("good\\n" if good else "changed\\n")
 if hang:
@@ -460,6 +469,22 @@ class WholeScript(unittest.TestCase):
                 self.assertEqual(self.builds(), ["changed", "good"])
                 self.assertIn("break_it: interrupted", errors)
                 self.assertNotIn("was not built again", errors)
+
+    def test_a_signal_during_an_entry_on_the_spec_restores_it(self):
+        self.assertIn("specs/Lib.antt", self.files)
+        (self.root / "hang_on").write_text("specs/Lib.antt")
+        process = self.start("bin")
+        deadline = time.monotonic() + 60
+        while self.changed() != ["specs/Lib.antt"]:
+            self.assertLess(time.monotonic(), deadline, "no entry ever changed the spec")
+            time.sleep(0.01)
+        (self.root / "hang_on").unlink()
+        process.send_signal(signal.SIGTERM)
+        _, errors = process.communicate(timeout=15)
+        self.assertEqual(process.returncode, 130)
+        self.assertEqual(self.changed(), [])
+        self.assertEqual(self.builds()[-2:], ["changed", "good"])
+        self.assertNotIn("was not built again", errors)
 
     def test_a_second_signal_during_the_last_build_is_reported(self):
         (self.root / "hang").write_text("")
