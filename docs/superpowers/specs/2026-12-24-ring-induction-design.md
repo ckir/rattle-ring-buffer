@@ -144,8 +144,10 @@ like the lemmas.
 - **The examples** in `proofs/Examples.antt` use a 16-slot list and include a walk that wraps past
   slot 15.
 - **The tests** in `src/main.rt`: fill to 16 and push once more; empty and pop once more; order
-  kept; and one new proved test that pushes and pops enough for the walk to wrap, so that a wrapped
-  buffer is exercised by a proof and not only by an example.
+  kept. No test for the wrap is added: tests see the buffer only through its contracts, which speak
+  of the list, so such a test would prove nothing the others do not (found in the second version).
+  The wrap is covered where it lives: `walk_push` holds for every `head`, and an example walks past
+  slot 15.
 - **The claim about `main`** in `proofs/Guarantee.antt` is unchanged.
 - Existing break-it entries keep their meaning with 16 for 8. Every expectation is measured again.
 
@@ -178,7 +180,7 @@ like the lemmas.
 3. `walk_push`, wired; `push` closes. Explain it; the owner reads it.
 4. `pop`: the two facts and the shortest answer that builds. Explain it; the owner reads it.
    After this step the build passes and the program exits with 17.
-5. Tests at 16, the wrap test, examples, guarantee.
+5. Tests at 16, examples, guarantee.
 6. Break-it: `proofs/` files as targets (tests first), entries for the lemmas, every expectation
    measured; its own tests.
 7. Documents.
