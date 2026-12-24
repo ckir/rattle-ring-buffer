@@ -1,0 +1,23 @@
+from Rattle.ring.specs use sum, walk
+from RattleGenerated.Prelude use List, [], refl, ℕ, ◌∷◌, ◌≡◌
+
+-- Worked examples of the specs. If a spec is changed so that one of these is no longer true, the build fails here.
+
+-- A walk that starts at slot 6 goes on at slot 0.
+walk_wraps : walk (10 ∷ 11 ∷ 12 ∷ 13 ∷ 14 ∷ 15 ∷ 16 ∷ 17 ∷ []) 6 3 ≡ 16 ∷ 17 ∷ 10 ∷ []
+walk_wraps = refl
+
+-- A walk of all eight slots from slot 0 is the slots.
+walk_of_all : walk (10 ∷ 11 ∷ 12 ∷ 13 ∷ 14 ∷ 15 ∷ 16 ∷ 17 ∷ []) 0 8
+    ≡ 10 ∷ 11 ∷ 12 ∷ 13 ∷ 14 ∷ 15 ∷ 16 ∷ 17 ∷ []
+walk_of_all = refl
+
+-- A walk of length 0 is empty, whatever the slots hold and wherever it starts.
+walk_of_none : (slots : List ℕ) (head : ℕ) → walk slots head 0 ≡ []
+walk_of_none _ _ = refl
+
+sum_of_some : sum (1 ∷ 2 ∷ 3 ∷ 4 ∷ 0 ∷ 0 ∷ 0 ∷ 0 ∷ []) ≡ 10
+sum_of_some = refl
+
+sum_of_none : sum [] ≡ 0
+sum_of_none = refl

@@ -1,0 +1,19 @@
+
+ERROR: /path/to/project/BUILD.bazel:3:14: Checking the theorem of //:ring failed: (Exit 1): rattle failed: error executing RattleTheorem command (from _binary rule target //:ring) bazel-out/k8-fastbuild/bin/external/rattle+/rattle theorem --crate-name ring --output bazel-out/k8-fastbuild/bin/ring.theorem --threads 12 --logic-hashes ... (remaining 103 arguments skipped)
+
+Use --sandbox_debug to see verbose messages from the sandbox and retain the sandbox build root for debugging
+error: computed as far as they go, the two types differ only where one has `16` (expected) and the other has `17` (found)
+  --> proofs/Guarantee.antt:19:13
+   |
+19 | its_claim = refl
+   |             ^^^^
+      as printed, the two types differ only where one has `(λ unnamed-variable. record {always = NoIo {0}; ensures = λ status x. ◌≡◌ {A = ℕ} status 1…[26 bytes]…l = some usual_assumptions; detaches = false; limit = none})`
+      (expected), right after `main-guarantee {𝓁} ≡`, and the other has `main-guarantee {𝓁}` (found)
+      expected type `main-guarantee {𝓁} ≡ (λ unnamed-variable. record {always = NoIo {0}; ensures = λ status x. ◌≡◌ {A = ℕ} status 16; may_panic = false; total = some usual_assumptions; detaches = false; limit = none})`
+      but this has type `main-guarantee {𝓁} ≡ main-guarantee {𝓁}`
+      (to paste this, add: from RattleGenerated.Prelude use ℕ)
+
+found 1 error
+Target //:ring failed to build
+Use --verbose_failures to see the command lines of failed build steps.
+ERROR: Build did NOT complete successfully
