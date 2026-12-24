@@ -6,11 +6,10 @@ pub mod Examples
 pub mod Walk
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from native.List use elements
-from Rattle.ring.crate.proofs.Walk use walk_length
+from Rattle.ring.crate.proofs.Walk use walk_length, walk_push
 
 -- What every function's goals are tried with: the automatic tactic, and the length of a walk.
 pub ruleset default_tactic = (auto, walk_length)
 
--- `push` stores into a slot, so its goal needs the library's facts about reading a list after a write.
-pub ruleset impl-Ring-push-default_tactic = (auto, elements)
+-- A function with its own line is tried with that line only, so `push` names `walk_length` again.
+pub ruleset impl-Ring-push-default_tactic = (auto, walk_length, walk_push)

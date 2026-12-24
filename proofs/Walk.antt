@@ -1,6 +1,7 @@
 from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use List, length, refl, ℕ, ◌%◌, ◌+◌, ◌≡◌
+from RattleGenerated.Prelude use List, [], length, refl, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌
 from Rattle.ring.specs use walk
+from native.List use elements, set
 
 -- Facts about `walk` that the build cannot find by itself once the buffer has sixteen slots.
 -- Each is explained line by line in docs/proofs-explained.md.
@@ -10,3 +11,14 @@ from Rattle.ring.specs use walk
 pub walk_length : (slots : List ℕ) (head n : ℕ) → length (walk slots head n) ≡ n
 walk_length slots head zero = refl
 walk_length slots head (suc m) = grind (walk_length slots ((head + 1) % 16) m)
+
+-- Writing the slot just past a walk of `n` gives the same values with the new one at the end.
+-- By induction on `n`, for every `head`: the step moves `head` one slot on and walks one fewer.
+pub walk_push : (slots : List ℕ) (head n value : ℕ)
+    → length slots ≡ 16 → head < 16 → n < 16
+    → walk (set slots ((head + n) % 16) value) head (suc n) ≡ walk slots head n ++ [ value ]
+walk_push slots head zero value whole inside few = grind (elements)
+walk_push slots head (suc m) value whole inside few =
+    let next : (head + 1) % 16 < 16 = omega in
+    let fewer : m < 16 = omega in
+    grind (elements, walk_push slots ((head + 1) % 16) m value whole next fewer)
