@@ -116,15 +116,15 @@ walk_length slots head (suc m) = grind (walk_length slots ((head + 1) % 16) m)
 pub walk_push : (slots : List ℕ) (head n value : ℕ)
     → length slots ≡ 16 → head < 16 → n < 16
     → walk (set slots ((head + n) % 16) value) head (suc n) ≡ walk slots head n ++ [ value ]
-walk_push slots head zero value whole inside few = grind (elements, lengths)
+walk_push slots head zero value whole inside few = grind (elements)
 walk_push slots head (suc m) value whole inside few =
     let next : (head + 1) % 16 < 16 = omega in
     let fewer : m < 16 = omega in
-    grind (elements, lengths, walk_push slots ((head + 1) % 16) m value whole next fewer)
+    grind (elements, walk_push slots ((head + 1) % 16) m value whole next fewer)
 
 pub walk_first : (slots : List ℕ) (head n : ℕ) → 0 < n → head < length slots
     → get_elem? (walk slots head n) 0 ≡ get_elem? slots head
-walk_first slots head zero some inside = absurd (omega only (some))
+walk_first slots head zero some inside = absurd omega
 walk_first slots head (suc m) some inside = grind (get_elem?-eq-get_or slots 0)
 ```
 
@@ -149,7 +149,8 @@ pub ruleset impl-Ring-pop-default_tactic = (auto, walk_first)
 
 A function's own rule set replaces the crate's, so `walk_length` is named in two. No goal is
 answered by hand. Measured and left out as unneeded: a lemma for the rest of the walk after `pop`,
-the library's `elements` in the rule sets, and `walk_length` in `pop`'s. (An earlier draft answered
+the library's `elements` in the rule sets, `lengths` inside `walk_push`, and `walk_length` in
+`pop`'s. (An earlier draft answered
 `pop`'s goal by hand in eleven lines; the builder check asked what that would do to the break-it
 entries for `pop`, and a differently stated `walk_first` made it unnecessary.)
 
@@ -157,7 +158,7 @@ entries for `pop`, and a differently stated `walk_first` made it unnecessary.)
 
 - **Each lemma is needed.** The break-it check gains entries on `proofs/Walk.antt` that take out
   the recursive call of `walk_length` and of `walk_push` and nothing else (`walk_push` keeps
-  `elements, lengths`); the build has to fail in that file with the tactic's "found no proof" at
+  `elements` and its two `let` lines, which are then unused; measured: no other error appears); the build has to fail in that file with the tactic's "found no proof" at
   the changed lemma, not with any error. Four entries on `proofs/Lib.antt`: `walk_length` out of the
   crate's rule set (a goal of `len` has to open), `walk_length` out of `push`'s (goals of `push`),
   `walk_push` out of `push`'s (the goal `room`), `walk_first` out of `pop`'s (the goal `some`). All
@@ -186,7 +187,14 @@ entries for `pop`, and a differently stated `walk_first` made it unnecessary.)
   the second version beside `lengths-only`.
 - `docs/proofs-explained.md` (new): the line-by-line explanation of each handwritten proof, written
   for a reader new to Rattle, including what induction means here: prove it for a walk of nothing,
-  then for one more value assuming it for one fewer.
+  then for one more value assuming it for one fewer. It has to cover, at the least, the points a
+  beginner would otherwise meet without warning (agy's panel, round 2): what `zero` and `suc m`
+  are; what `refl`, `grind`, `omega` and `absurd` each do, in a sentence; why `walk_push` first
+  proves two small facts (`next`, `fewer`) and what they are handed to; what `elements` brings and
+  that the proof fails without it (measured); why `walk_first` has a case that can never happen
+  and how `absurd omega` dismisses it; why the library lemma is given `slots` and `0` (the `0` is
+  the fallback value of `get_or`, not a position); and why `walk_length` is named in two rule
+  sets.
 - `docs/accepted-boundaries.md`: "at most 8 values" in the entry on what callers learn becomes 16;
   the capacity entry now says the lemmas exist and at which capacity
   the tactic stops trying every case; the helpers' note; what the check tries in `proofs/`.
@@ -245,6 +253,11 @@ next step, and the readings are collected before step 8.
   lists of places that say 8 in the code, the README and the boundaries; the reliance on the
   tactic's limit; a stronger test of goal 3. The order of `walk_push`'s parameters as written here
   (`head n value`) was built and passes.
+- agy, panel round 2 (`.clavity/scratch/ring-induction-panel/agy-r2.md`), three findings. Two
+  named pieces of the proofs the design did not say would be explained: folded into the list for
+  `docs/proofs-explained.md`. One asked whether unused `let` lines give another error when the
+  recursive call is removed: measured, they do not. While measuring, `lengths` and `only (some)`
+  were found unneeded and removed from the proofs above.
 - Builder check (fresh reader): asked what a hand answer for `pop` does to the break-it entries
   that expect `pop`'s goal, and whether tests and helpers prove at 16. Both measured: `pop` now
   closes from a rule set, and the full file with a 17-push test builds.
