@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>rattle-ring-buffer — Rattle runs it. AnTT proves it.</title>
+<meta name="description" content="A 16-slot ring buffer in Rattle, verified total and ordered by three handwritten AnTT proofs and a 72-mutation break-it check.">
+<link rel="canonical" href="https://ckir.github.io/rattle-ring-buffer/">
+<meta property="og:title" content="rattle-ring-buffer — Rattle runs it. AnTT proves it.">
+<meta property="og:description" content="A 16-slot ring buffer in Rattle with inductive AnTT proofs, total functions, and 72 break-it mutation checks.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ckir.github.io/rattle-ring-buffer/">
+<meta property="og:image" content="https://ckir.github.io/rattle-ring-buffer/assets/banner.svg">
+<link rel="icon" type="image/svg+xml" href="./assets/emblem.svg">
+<link rel="stylesheet" href="./style.css">
+<script src="./script.js" defer></script>
+</head>
+<body>
+<nav class="site-nav" aria-label="Main Navigation">
+  <div class="nav-wrap">
+    <a class="nav-brand" href="./">
+      <img src="./assets/emblem.svg" width="28" height="28" alt="rattle-ring-buffer">
+      <span>rattle-ring-buffer</span>
+    </a>
+    <ul class="nav-links">
+      <li><a href="#proved">Proved</a></li>
+      <li><a href="#playground">Visualizer</a></li>
+      <li><a href="#versions">Versions</a></li>
+      <li><a href="#break-it">Break-It</a></li>
+      <li><a href="#install">Build</a></li>
+    </ul>
+    <a class="cta nav-cta" href="https://github.com/ckir/rattle-ring-buffer">GitHub</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="banner-frame">
+    <img class="banner" src="./assets/banner.svg" width="1600" height="560" alt="A glowing 16-segment ring buffer bridging orange Rattle code on the left to cyan AnTT proof structures on the right.">
+  </div>
+  <div class="wrap">
+    <h1>Rattle runs it. AnTT proves it.</h1>
+    <p class="subline">A 16-slot ring buffer in Rattle whose contracts see the buffer as the list of its values, verified total and ordered by three handwritten proofs.</p>
+    <ol class="stages" aria-label="Verification pipeline">
+      <li class="driver"><span class="stage">Ring&lt;16&gt;</span><span class="role">src/main.rt</span><code>head &lt; 16 × len ≤ 16</code></li>
+      <li class="peer"><span class="stage">Specs</span><span class="role">specs/Lib.antt</span><code>walk &amp; sum</code></li>
+      <li class="peer"><span class="stage">Induction</span><span class="role">proofs/Walk.antt</span><code>walk_length / push</code></li>
+      <li class="driver"><span class="stage">Contracts</span><span class="role">src/main.rt</span><code>ensures push / pop</code></li>
+      <li class="peer"><span class="stage">Guarantee</span><span class="role">proofs/Guarantee.antt</span><code>NoIo · exit 17</code></li>
+      <li class="driver"><span class="stage">Break-it</span><span class="role">tools/break_it.py</span><code>72 mutations</code></li>
+    </ol>
+    <p class="legend">Orange marks the Rattle implementation, contracts, and mutation checks. Cyan marks the AnTT specifications, proofs, and build guarantee.</p>
+    <div class="hero-actions">
+      <a class="cta" href="#install">Build Locally</a>
+      <a class="cta-secondary" href="https://github.com/ckir/rattle-ring-buffer/blob/main/docs/proofs-explained.md">Read Proofs Explained</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="pairing" aria-label="Code and proof pairing">
+    <div class="demo-window">
+      <div class="demo-header">
+        <span class="demo-dot red"></span>
+        <span class="demo-dot yellow"></span>
+        <span class="demo-dot green"></span>
+        <span class="demo-title">bazel build //:ring — contracts paired with proofs</span>
+      </div>
+      <div class="demo-grid">
+        <div class="demo-pane driver-pane">
+          <span class="pane-title">src/main.rt — Rattle contracts</span>
+<pre><code><span class="kw">pub fn</span> push(&amp;<span class="kw">mut</span> self, value: <span class="ty">u32</span>) -&gt; <span class="ty">bool</span>
+  <span class="kw">ensures</span> fits { length self.old ≤ 16 }
+  <span class="kw">ensures</span> room { length self.old &lt; 16 →
+    (result ≡ true) × (self.new ≡ self.old ++ [ value ]) }
+  <span class="kw">ensures</span> full { length self.old ≡ 16 →
+    (result ≡ false) × (self.new ≡ self.old) }
+{
+  <span class="kw">if</span> self.len == 16 { <span class="kw">return</span> false; }
+  self.slots[(self.head + self.len) % 16] = value;
+  self.len += 1;
+  true
+}</code></pre>
+        </div>
+        <div class="demo-pane peer-pane">
+          <span class="pane-title">proofs/Walk.antt — AnTT induction</span>
+<pre><code><span class="cm">-- Writing just past n values appends value.</span>
+<span class="ty">pub walk_push</span> : (slots : List ℕ) (head n value : ℕ)
+  → length slots ≡ 16 → head &lt; 16 → n &lt; 16
+  → walk (set slots ((head + n) % 16) value) head (suc n)
+    ≡ walk slots head n ++ [ value ]
+walk_push slots head zero value whole inside few =
+  <span class="ty">grind</span> (elements)
+walk_push slots head (suc m) value whole inside few =
+  <span class="cm">let</span> next : (head + 1) % 16 &lt; 16 = omega in
+  <span class="cm">let</span> fewer : m &lt; 16 = omega in
+  <span class="ty">grind</span> (elements, walk_push slots ((head + 1) % 16)
+    m value whole next fewer)</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="playground">
+    <h2>16-Slot Ring Model</h2>
+    <p>Contracts see <code>Ring</code> through <code>specs.walk slots head len</code>: the slot at <code>head</code>, then the walk from <code>(head + 1) % 16</code>. Try pushing, popping, or loading the wrap-around example from <code>proofs/Examples.antt</code>.</p>
+    <div class="ring-panel">
+      <div class="ring-controls">
+        <label for="ring-value" class="sr-only">Value to push</label>
+        <input id="ring-value" class="ring-input" type="number" min="0" max="4294967295" value="8" inputmode="numeric">
+        <button id="ring-push" class="btn btn-driver" type="button">push</button>
+        <button id="ring-pop" class="btn btn-peer" type="button">pop</button>
+        <button id="ring-wrap-demo" class="btn btn-ghost" type="button">Load walk_wraps</button>
+        <button id="ring-reset" class="btn btn-ghost" type="button">Ring::new()</button>
+      </div>
+      <ol id="ring-slots" class="slots" aria-label="16 ring buffer slots"></ol>
+      <div class="ring-readout">
+        <div class="readout-item"><span>Invariant (within)</span><code id="ring-invariant">head=1 &lt; 16 × len=2 ≤ 16 (holds)</code></div>
+        <div class="readout-item"><span>Write Index</span><code id="ring-indices">(head + len) % 16 = 3</code></div>
+        <div class="readout-item"><span>specs.walk slots head len</span><code id="ring-walk">[6, 7]</code></div>
+      </div>
+      <p id="ring-msg" class="ring-msg ok" role="status" aria-live="polite">Initial state mirrors main(): pushed 5, 6, 7, popped 5 → len = 2, walk = [6, 7].</p>
+    </div>
+  </section>
+
+  <section id="proved">
+    <h2>What Is Proved</h2>
+    <p><code>bazel build //:ring</code> passes only if every contract, proof, restated helper, example, and guarantee checks. <code>#![total]</code> makes every function total: no panic, no overflow, no out-of-bounds index, and every call returns.</p>
+    <ul class="cards">
+      <li class="card driver">
+        <span class="tag">Invariant</span>
+        <h3><code>head &lt; 16 × len ≤ 16</code></h3>
+        <p>The ghost field <code>within</code> on <code>Ring</code> holds after every operation, keeping every slot index inside the 16-element array.</p>
+      </li>
+      <li class="card peer">
+        <span class="tag">Model</span>
+        <h3><code>walk slots head len</code></h3>
+        <p>Defines the buffer as the mathematical list of its values, front first, wrapping modulo 16 in <code>specs/Lib.antt</code>.</p>
+      </li>
+      <li class="card driver">
+        <span class="tag">Operations</span>
+        <h3><code>new</code>, <code>push</code>, <code>pop</code>, <code>len</code></h3>
+        <p><code>new</code> gives <code>[]</code>; <code>push</code> appends when room or leaves full buffer unchanged; <code>pop</code> returns the front or <code>None</code>; <code>len</code> returns the exact count (≤ 16).</p>
+      </li>
+      <li class="card peer">
+        <span class="tag">Handwritten Proofs</span>
+        <h3>Three Walk Lemmas + Loop Invariant</h3>
+        <p><code>walk_length</code> and <code>walk_push</code> by induction, <code>walk_first</code> by cases in <code>proofs/Walk.antt</code>, plus the loop invariant for <code>sum</code> in <code>proofs/Invariants.antt</code>.</p>
+      </li>
+      <li class="card driver">
+        <span class="tag">Anti-Weakening</span>
+        <h3>Restated Helpers &amp; Edge Tests</h3>
+        <p>Helpers at the bottom of <code>src/main.rt</code> restate each contract in full. Three tests check fill-to-16, empty-and-pop, and FIFO order.</p>
+      </li>
+      <li class="card peer">
+        <span class="tag">Build Claim</span>
+        <h3><code>proofs/Guarantee.antt</code></h3>
+        <p>Pins <code>main</code> to <code>NoIo</code>, exit status <code>17</code>, <code>may_panic = false</code>, and <code>total = some usual_assumptions</code>.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="versions">
+    <h2>Three Versions</h2>
+    <p>At eight slots Rattle's automatic tactic could case-split every length up to 8. At sixteen slots the goals stay open, requiring general proofs by induction.</p>
+    <div class="table-wrap">
+      <table class="spec-table">
+        <thead>
+          <tr>
+            <th>Tag / Branch</th>
+            <th>Capacity</th>
+            <th>What Contracts Say</th>
+            <th>Handwritten Walk Proofs</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><a href="https://github.com/ckir/rattle-ring-buffer/tree/lengths-only"><code>lengths-only</code></a></td>
+            <td>8 slots</td>
+            <td>Length only</td>
+            <td>None</td>
+          </tr>
+          <tr>
+            <td><a href="https://github.com/ckir/rattle-ring-buffer/tree/capacity-8"><code>capacity-8</code></a></td>
+            <td>8 slots</td>
+            <td>Full ordered list model</td>
+            <td>None (automatic tactic closes ≤ 8)</td>
+          </tr>
+          <tr>
+            <td><a href="https://github.com/ckir/rattle-ring-buffer/tree/main"><code>main</code></a></td>
+            <td>16 slots</td>
+            <td>Full ordered list model + <code>Guarantee.antt</code></td>
+            <td><code>walk_length</code>, <code>walk_push</code>, <code>walk_first</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="break-it">
+    <h2>The Break-It Check</h2>
+    <p><code>python3 tools/break_it.py</code> injects one wrong change at a time, rebuilds, and verifies the build refuses it for the exact expected reason—then restores the file and rebuilds clean.</p>
+    <ul class="value-grid">
+      <li class="value-card orange">
+        <div class="stat-num">72</div>
+        <p>Total mutations checked one by one against <code>bazel build //:ring</code>.</p>
+      </li>
+      <li class="value-card">
+        <div class="stat-num">40</div>
+        <p>Code bugs in <code>src/main.rt</code>, including 11 that panic or loop forever.</p>
+      </li>
+      <li class="value-card orange">
+        <div class="stat-num">19 + 1</div>
+        <p>Weakened contracts for buffer/<code>sum</code> helpers, plus 1 for <code>main</code>.</p>
+      </li>
+    </ul>
+    <div class="table-wrap">
+      <table class="spec-table">
+        <thead>
+          <tr>
+            <th>Category</th>
+            <th>Count</th>
+            <th>Must Fail In</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge badge-driver">Code</span> Bugs in <code>src/main.rt</code></td>
+            <td>40</td>
+            <td>Open goal named after the broken clause</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-driver">Contract</span> Weakened buffer / <code>sum</code> contracts</td>
+            <td>19</td>
+            <td>Restated helpers (or <code>main</code>)</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-peer">Guarantee</span> Weakened <code>main</code> contract</td>
+            <td>1</td>
+            <td><code>proofs/Guarantee.antt</code></td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-peer">Spec</span> Wrong definitions in <code>specs/Lib.antt</code></td>
+            <td>5</td>
+            <td><code>proofs/Examples.antt</code></td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-peer">Proof</span> Removed lemma or recursive induction call</td>
+            <td>6</td>
+            <td>Target function or <code>proofs/Walk.antt</code></td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-driver">Boundary</span> Moving <code>head</code> on empty <code>pop</code></td>
+            <td>1</td>
+            <td>Accepted (guards "What is not proved")</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Build &amp; Verify</h2>
+    <p>Requires Bazel 9.3.1, x86_64 Linux, and a checkout of <a href="https://github.com/anthropics/rattle">Rattle</a> (commit <code>3237c1496</code>) at <code>../rattle-src</code> with its compiler at <code>../rattle-src/rattle/build/rattle</code>.</p>
+    <ul class="commands">
+      <li><code data-cmd>bazel build //:ring</code> <small># compile &amp; verify all proofs</small> <button type="button" data-copy="bazel build //:ring" aria-label="Copy command: bazel build //:ring">Copy</button></li>
+      <li><code data-cmd>./bazel-bin/ring; echo $?</code> <small># prints 17</small> <button type="button" data-copy="./bazel-bin/ring; echo $?" aria-label="Copy command: run ring binary">Copy</button></li>
+      <li><code data-cmd>bazel run //:ring.dev</code> <small># quick recheck while editing</small> <button type="button" data-copy="bazel run //:ring.dev" aria-label="Copy command: bazel run //:ring.dev">Copy</button></li>
+      <li><code data-cmd>bazel run //:ring.tests.dev</code> <small># check test functions</small> <button type="button" data-copy="bazel run //:ring.tests.dev" aria-label="Copy command: bazel run //:ring.tests.dev">Copy</button></li>
+      <li><code data-cmd>python3 tools/break_it.py</code> <small># run all 72 mutation checks</small> <button type="button" data-copy="python3 tools/break_it.py" aria-label="Copy command: python3 tools/break_it.py">Copy</button></li>
+      <li><code data-cmd>python3 tools/test_break_it.py</code> <small># test the checker without a compiler</small> <button type="button" data-copy="python3 tools/test_break_it.py" aria-label="Copy command: python3 tools/test_break_it.py">Copy</button></li>
+    </ul>
+    <p id="copy-status" class="sr-only" role="status"></p>
+  </section>
+
+  <section id="boundaries">
+    <h2>What Is Not Proved</h2>
+    <blockquote>
+      <p>Nothing is said about <code>head</code> on its own beyond <code>head &lt; 16</code>. An empty buffer holds nothing wherever its front is, so a <code>pop</code> on an empty buffer that moved <code>head</code> would still verify.</p>
+    </blockquote>
+    <ul>
+      <li><code>specs/Lib.antt</code> is checked against five worked examples in <code>proofs/Examples.antt</code>, not proved right against an external spec.</li>
+      <li>Capacity and element type are fixed at sixteen <code>u32</code> values; two lemmas in <code>proofs/Walk.antt</code> are written specifically for 16.</li>
+    </ul>
+  </section>
+
+  <section id="layout">
+    <h2>Repository Layout</h2>
+    <ul class="repo-list">
+      <li><a href="https://github.com/ckir/rattle-ring-buffer/blob/main/src/main.rt"><code>src/main.rt</code></a> — the ring buffer, contracts, tests, and restated helpers.</li>
+      <li><a href="https://github.com/ckir/rattle-ring-buffer/blob/main/specs/Lib.antt"><code>specs/Lib.antt</code></a> — mathematical definitions of <code>walk</code> and <code>sum</code>.</li>
+      <li><a href="https://github.com/ckir/rattle-ring-buffer/blob/main/proofs/Walk.antt"><code>proofs/Walk.antt</code></a> — <code>walk_length</code>, <code>walk_push</code>, and <code>walk_first</code>.</li>
+      <li><a href="https://github.com/ckir/rattle-ring-buffer/blob/main/proofs/Invariants.antt"><code>proofs/Invariants.antt</code></a> — the loop invariant for <code>sum</code>.</li>
+      <li><a href="https://github.com/ckir/rattle-ring-buffer/blob/main/proofs/Lib.antt"><code>proofs/Lib.antt</code></a> — wires each lemma into the automatic tactic rulesets.</li>
+      <li><a href="https://github.com/ckir/rattle-ring-buffer/blob/main/proofs/Examples.antt"><code>proofs/Examples.antt</code></a> — five worked examples guarding <code>specs/Lib.antt</code>.</li>
+      <li><a href="https://github.com/ckir/rattle-ring-buffer/blob/main/proofs/Guarantee.antt"><code>proofs/Guarantee.antt</code></a> — what the build claims for <code>main</code>.</li>
+      <li><a href="https://github.com/ckir/rattle-ring-buffer/blob/main/docs/proofs-explained.md"><code>docs/proofs-explained.md</code></a> — line-by-line guide to the handwritten proofs.</li>
+      <li><a href="https://github.com/ckir/rattle-ring-buffer/blob/main/docs/accepted-boundaries.md"><code>docs/accepted-boundaries.md</code></a> — what the checks intentionally leave out.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap footer-grid">
+    <img src="./assets/emblem.svg" width="72" height="72" alt="rattle-ring-buffer emblem">
+    <div>
+      <p>Licensed under <a href="https://github.com/ckir/rattle-ring-buffer/blob/main/LICENSE">Apache-2.0</a>.</p>
+      <nav aria-label="Footer links">
+        <a href="./">Home</a> ·
+        <a href="https://github.com/ckir/rattle-ring-buffer">Repository</a> ·
+        <a href="https://github.com/ckir/rattle-ring-buffer/blob/main/README.md">README</a> ·
+        <a href="https://github.com/ckir/rattle-ring-buffer/blob/main/docs/proofs-explained.md">Proofs Explained</a> ·
+        <a href="https://github.com/anthropics/rattle">Rattle</a>
+      </nav>
+      <p class="fine">Built for <code>ckir/rattle-ring-buffer</code>. Hosted on GitHub Pages.</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

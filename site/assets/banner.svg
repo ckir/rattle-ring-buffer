@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 560" width="1600" height="560" role="img" aria-label="Glowing 16-slot ring buffer bridging orange Rattle code to cyan AnTT proofs">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#020713"/>
+      <stop offset="50%" stop-color="#041942"/>
+      <stop offset="100%" stop-color="#020713"/>
+    </linearGradient>
+    <radialGradient id="haloOrange" cx="25%" cy="50%" r="38%">
+      <stop offset="0%" stop-color="#ff4b18" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ff4b18" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="haloCyan" cx="75%" cy="50%" r="38%">
+      <stop offset="0%" stop-color="#00cfff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#00cfff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bridgeLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ff4b18" stop-opacity="0"/>
+      <stop offset="28%" stop-color="#ffb14a" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#eaf2ff" stop-opacity="0.95"/>
+      <stop offset="72%" stop-color="#00eaff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#00cfff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glowOrange" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowCyan" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="560" fill="url(#bgGrad)"/>
+  <rect width="1600" height="560" fill="url(#haloOrange)"/>
+  <rect width="1600" height="560" fill="url(#haloCyan)"/>
+
+  <!-- Subtle engineering grid -->
+  <g stroke="#0a2d6b" stroke-opacity="0.35" stroke-width="1">
+    <line x1="0" y1="140" x2="1600" y2="140"/>
+    <line x1="0" y1="280" x2="1600" y2="280"/>
+    <line x1="0" y1="420" x2="1600" y2="420"/>
+    <line x1="320" y1="0" x2="320" y2="560"/>
+    <line x1="640" y1="0" x2="640" y2="560"/>
+    <line x1="960" y1="0" x2="960" y2="560"/>
+    <line x1="1280" y1="0" x2="1280" y2="560"/>
+  </g>
+
+  <!-- Glowing bridge axis -->
+  <rect x="80" y="278" width="1440" height="4" fill="url(#bridgeLine)" opacity="0.65"/>
+
+  <!-- Left panel: Rattle code -->
+  <rect x="176" y="132" width="320" height="290" rx="14" fill="#000c1f" fill-opacity="0.82" stroke="#ff4b18" stroke-opacity="0.65" stroke-width="2"/>
+  <circle cx="204" cy="158" r="5" fill="#ff5f56"/>
+  <circle cx="222" cy="158" r="5" fill="#ffbd2e"/>
+  <circle cx="240" cy="158" r="5" fill="#27c93f"/>
+  <text x="262" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#ffb14a">src/main.rt</text>
+  <line x1="176" y1="173" x2="496" y2="173" stroke="#052b70" stroke-width="1"/>
+  <rect x="210" y="185" width="190" height="8" rx="4" fill="#ffb14a" fill-opacity="0.9"/>
+    <rect x="210" y="210" width="150" height="8" rx="4" fill="#ff4b18" fill-opacity="0.8"/>
+    <rect x="230" y="235" width="210" height="8" rx="4" fill="#eaf2ff" fill-opacity="0.55"/>
+    <rect x="230" y="260" width="175" height="8" rx="4" fill="#ffb14a" fill-opacity="0.75"/>
+    <rect x="230" y="285" width="230" height="8" rx="4" fill="#eaf2ff" fill-opacity="0.45"/>
+    <rect x="210" y="315" width="140" height="8" rx="4" fill="#ff4b18" fill-opacity="0.85"/>
+    <rect x="230" y="340" width="185" height="8" rx="4" fill="#eaf2ff" fill-opacity="0.5"/>
+    <rect x="210" y="365" width="110" height="8" rx="4" fill="#ffb14a" fill-opacity="0.7"/>
+
+  <!-- Right panel: AnTT proof tree -->
+  <rect x="1064" y="132" width="360" height="290" rx="14" fill="#000c1f" fill-opacity="0.82" stroke="#00cfff" stroke-opacity="0.65" stroke-width="2"/>
+  <text x="1090" y="162" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#00eaff">proofs/Walk.antt</text>
+  <line x1="1064" y1="173" x2="1424" y2="173" stroke="#052b70" stroke-width="1"/>
+  <line x1="1240" y1="190" x2="1150" y2="265" stroke="#00cfff" stroke-width="2" stroke-opacity="0.65"/>
+    <line x1="1240" y1="190" x2="1330" y2="265" stroke="#00cfff" stroke-width="2" stroke-opacity="0.65"/>
+    <line x1="1150" y1="265" x2="1105" y2="345" stroke="#00cfff" stroke-width="2" stroke-opacity="0.65"/>
+    <line x1="1150" y1="265" x2="1195" y2="345" stroke="#00cfff" stroke-width="2" stroke-opacity="0.65"/>
+    <line x1="1330" y1="265" x2="1285" y2="345" stroke="#00cfff" stroke-width="2" stroke-opacity="0.65"/>
+    <line x1="1330" y1="265" x2="1375" y2="345" stroke="#00cfff" stroke-width="2" stroke-opacity="0.65"/>
+  <circle cx="1240" cy="190" r="12" fill="#00eaff" filter="url(#glowCyan)"/>
+    <circle cx="1150" cy="265" r="9" fill="#00cfff" filter="url(#glowCyan)"/>
+    <circle cx="1330" cy="265" r="9" fill="#00cfff" filter="url(#glowCyan)"/>
+    <circle cx="1105" cy="345" r="7" fill="#eaf2ff" filter="url(#glowCyan)"/>
+    <circle cx="1195" cy="345" r="7" fill="#00eaff" filter="url(#glowCyan)"/>
+    <circle cx="1285" cy="345" r="7" fill="#00eaff" filter="url(#glowCyan)"/>
+    <circle cx="1375" cy="345" r="7" fill="#eaf2ff" filter="url(#glowCyan)"/>
+
+  <!-- Bridge connectors -->
+  <path d="M 496 280 C 560 280, 580 280, 610 280" stroke="#ffb14a" stroke-width="3" fill="none" filter="url(#glowOrange)"/>
+  <path d="M 990 280 C 1015 280, 1035 280, 1064 280" stroke="#00eaff" stroke-width="3" fill="none" filter="url(#glowCyan)"/>
+
+  <!-- Central 16-slot ring buffer -->
+  <circle cx="800" cy="280" r="172" fill="#000c1f" fill-opacity="0.72" stroke="#052b70" stroke-width="2"/>
+  <circle cx="800" cy="280" r="108" fill="#020713" stroke="#052b70" stroke-width="1.5"/>
+  <path d="M 805.09 118.08 A 162 162 0 0 1 857.26 128.46 L 841.71 169.62 A 118 118 0 0 0 803.71 162.06 Z" fill="#00cfff" fill-opacity="0.98" stroke="#00cfff" stroke-width="1.5" filter="url(#glowCyan)"/><text x="835.9" y="103.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#eaf2ff">0</text><path d="M 866.67 132.35 A 162 162 0 0 1 910.90 161.91 L 880.78 193.98 A 118 118 0 0 0 848.56 172.45 Z" fill="#00eaff" fill-opacity="0.98" stroke="#00eaff" stroke-width="1.5" filter="url(#glowCyan)"/><text x="902.2" y="131.0" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#eaf2ff">1</text><path d="M 918.09 169.10 A 162 162 0 0 1 947.65 213.33 L 907.55 231.44 A 118 118 0 0 0 886.02 199.22 Z" fill="#00cfff" fill-opacity="0.98" stroke="#00cfff" stroke-width="1.5" filter="url(#glowCyan)"/><text x="953.0" y="181.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#eaf2ff">2</text><path d="M 951.54 222.74 A 162 162 0 0 1 961.92 274.91 L 917.94 276.29 A 118 118 0 0 0 910.38 238.29 Z" fill="#00eaff" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowCyan)"/><text x="980.5" y="248.1" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">3</text><path d="M 961.92 285.09 A 162 162 0 0 1 951.54 337.26 L 910.38 321.71 A 118 118 0 0 0 917.94 283.71 Z" fill="#00cfff" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowCyan)"/><text x="980.5" y="319.9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">4</text><path d="M 947.65 346.67 A 162 162 0 0 1 918.09 390.90 L 886.02 360.78 A 118 118 0 0 0 907.55 328.56 Z" fill="#00eaff" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowCyan)"/><text x="953.0" y="386.2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">5</text><path d="M 910.90 398.09 A 162 162 0 0 1 866.67 427.65 L 848.56 387.55 A 118 118 0 0 0 880.78 366.02 Z" fill="#00cfff" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowCyan)"/><text x="902.2" y="437.0" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">6</text><path d="M 857.26 431.54 A 162 162 0 0 1 805.09 441.92 L 803.71 397.94 A 118 118 0 0 0 841.71 390.38 Z" fill="#00eaff" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowCyan)"/><text x="835.9" y="464.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">7</text><path d="M 794.91 441.92 A 162 162 0 0 1 742.74 431.54 L 758.29 390.38 A 118 118 0 0 0 796.29 397.94 Z" fill="#ff4b18" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowOrange)"/><text x="764.1" y="464.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">8</text><path d="M 733.33 427.65 A 162 162 0 0 1 689.10 398.09 L 719.22 366.02 A 118 118 0 0 0 751.44 387.55 Z" fill="#ffb14a" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowOrange)"/><text x="697.8" y="437.0" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">9</text><path d="M 681.91 390.90 A 162 162 0 0 1 652.35 346.67 L 692.45 328.56 A 118 118 0 0 0 713.98 360.78 Z" fill="#ff4b18" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowOrange)"/><text x="647.0" y="386.2" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">10</text><path d="M 648.46 337.26 A 162 162 0 0 1 638.08 285.09 L 682.06 283.71 A 118 118 0 0 0 689.62 321.71 Z" fill="#ffb14a" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowOrange)"/><text x="619.5" y="319.9" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">11</text><path d="M 638.08 274.91 A 162 162 0 0 1 648.46 222.74 L 689.62 238.29 A 118 118 0 0 0 682.06 276.29 Z" fill="#ff4b18" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowOrange)"/><text x="619.5" y="248.1" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">12</text><path d="M 652.35 213.33 A 162 162 0 0 1 681.91 169.10 L 713.98 199.22 A 118 118 0 0 0 692.45 231.44 Z" fill="#ffb14a" fill-opacity="0.42" stroke="none" stroke-width="0" filter="url(#glowOrange)"/><text x="647.0" y="181.8" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#5f79a3">13</text><path d="M 689.10 161.91 A 162 162 0 0 1 733.33 132.35 L 751.44 172.45 A 118 118 0 0 0 719.22 193.98 Z" fill="#ff4b18" fill-opacity="0.98" stroke="#ff4b18" stroke-width="1.5" filter="url(#glowOrange)"/><text x="697.8" y="131.0" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#eaf2ff">14</text><path d="M 742.74 128.46 A 162 162 0 0 1 794.91 118.08 L 796.29 162.06 A 118 118 0 0 0 758.29 169.62 Z" fill="#ffb14a" fill-opacity="0.98" stroke="#ffb14a" stroke-width="1.5" filter="url(#glowOrange)"/><text x="764.1" y="103.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#eaf2ff">15</text>
+
+  <!-- Center label -->
+  <text x="800" y="270" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" font-weight="700" fill="#eaf2ff">Ring&lt;16&gt;</text>
+  <text x="800" y="298" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#9db3d6">head &lt; 16 × len ≤ 16</text>
+  <text x="800" y="320" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#00eaff">walk_wraps: [24, 25, 10]</text>
+</svg>
